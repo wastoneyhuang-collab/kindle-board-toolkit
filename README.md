@@ -16,7 +16,9 @@
 
 项目整合了 **Windows 图形化一键刷机与部署工具**、**Python 服务端 800×600 墨水屏渲染引擎**、**可视化布局配置器** 以及 **KOReader Lua 触摸交互插件**，实现从环境部署、局域网地址自动同步到桌面常亮看板展示的完整闭环。
 
-![Kindle 看板效果示意](docs/board-preview.png)
+| 真机实拍（含 3D 打印左右固定插槽） | 800×600 渲染效果图 |
+| :---: | :---: |
+| ![Kindle 真机实拍](docs/real-device-photo.jpg) | ![Kindle 看板效果示意](docs/board-preview.png) |
 
 ---
 

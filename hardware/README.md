@@ -2,6 +2,8 @@
 
 为 **Kindle 第 10 代青春版（KT4 / J9G29R）** 设计的桌面固定插槽，用于将 Kindle 稳固架设在桌面作为电子墨水屏看板使用。
 
+![3D 打印插槽安装实拍](../docs/real-device-photo.jpg)
+
 ## 模型文件（点击可在 GitHub 网页直接 3D 预览）
 
 - 左侧插槽：[kindle-slot-left.stl](kindle-slot-left.stl)
