@@ -13,10 +13,10 @@
   },
   "right": [
     {
-      "module": "token"
+      "module": "perf"
     },
     {
-      "module": "perf"
+      "module": "todo"
     },
     {
       "module": "note"
@@ -34,5 +34,12 @@
     "给 Kindle 充满电",
     "看一眼明天的课"
   ],
-  "sticky": "别熬夜，屏幕暗一点，眼睛要紧。"
+  "sticky": "别熬夜，屏幕暗一点，眼睛要紧。",
+  "ai_note": {
+    "enabled": false,
+    "api_base": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "api_key": "",
+    "prompt": "请写一句适合展示在电子墨水屏桌面看板上的简短中文提醒或语录（15~28字，温暖克制、不带引号、不带表情符号）。"
+  }
 }

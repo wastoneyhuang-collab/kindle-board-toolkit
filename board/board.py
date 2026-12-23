@@ -319,16 +319,84 @@ def _daily_pool():
     return data
 
 
-def refresh_note():
+def generate_ai_note(cfg=None, slot=None):
+    """可选：调用 DeepSeek / OpenAI 兼容接口生成一句简短的每日语录。
+
+    优先读取 board.config.json 的 ai_note 配置，也支持环境变量 DEEPSEEK_API_KEY / OPENAI_API_KEY。
+    未启用或未填 Key 时返回 (None, reason)，不影响本地语录池和外部 dsh 写入。
+    """
+    if cfg is None:
+        cfg = load_config()
+    ai = cfg.get("ai_note") if isinstance(cfg, dict) else None
+    ai = ai if isinstance(ai, dict) else {}
+    api_key = (ai.get("api_key") or os.environ.get("DEEPSEEK_API_KEY")
+               or os.environ.get("OPENAI_API_KEY") or "").strip()
+    if not api_key:
+        return None, "未配置 API Key"
+    api_base = (ai.get("api_base") or "https://api.deepseek.com/v1").rstrip("/")
+    model = (ai.get("model") or "deepseek-chat").strip()
+    slot_name = {"night": "深夜", "morning": "清晨", "day": "白天", "evening": "傍晚"}.get(
+        slot or _slot_of(datetime.now().hour), "日常")
+    prompt = (ai.get("prompt") or
+              "请写一句适合展示在电子墨水屏桌面看板上的简短中文提醒或语录（15~28字，温暖克制、不带引号、不带表情符号）。").strip()
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": f"当前时段：{slot_name}，日期：{datetime.now().strftime('%Y-%m-%d')}，请生成一句新的看板语录。"},
+        ],
+        "max_tokens": 80,
+        "temperature": 0.9,
+    }
+    req = urllib.request.Request(
+        api_base + "/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + api_key,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read().decode("utf-8", "replace"))
+        text = (((body.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        text = text.strip('“”"\' \n\r')
+        if not text:
+            return None, "接口返回内容为空"
+        return text[:60], None
+    except Exception as exc:  # noqa: BLE001
+        return None, str(exc)
+
+
+def refresh_note(force_ai=False):
     """换一句新的话写进 note.txt，返回新句子。
 
-    优先用 note_pool.json 里当天那批（由每日定时任务写好的），
-    每类按「洗牌不重复」取，一轮点完才重来。
+    优先级：
+    1. 若启用了内置 ai_note（或 force_ai=True）且已配置 API Key，调用 AI 生成新语录；
+    2. 否则优先用 note_pool.json 里当天那批（兼容外部 dsh 定时写入）；
+    3. 兜底使用内置本地语录池，按时段「洗牌不重复」轮换。
     """
     import random
     now = datetime.now()
     slot = _slot_of(now.hour)
     today = now.strftime("%Y-%m-%d")
+
+    cfg = load_config()
+    ai_cfg = cfg.get("ai_note") if isinstance(cfg, dict) else None
+    ai_enabled = bool(isinstance(ai_cfg, dict) and ai_cfg.get("enabled"))
+    if force_ai or ai_enabled:
+        ai_text, _err = generate_ai_note(cfg, slot=slot)
+        if ai_text:
+            try:
+                with open(NOTE_FILE, "w", encoding="utf-8") as f:
+                    f.write(ai_text)
+                st = {"date": today, "slot": slot, "at": now.strftime("%Y-%m-%d %H:%M"), "source": "ai"}
+                with open(NOTE_STATE, "w", encoding="utf-8") as f:
+                    json.dump(st, f, ensure_ascii=False)
+                return ai_text
+            except Exception:
+                pass
 
     pool = None
     d = _daily_pool()
@@ -649,6 +717,13 @@ DEFAULT_CONFIG = {
     "stock": {"codes": ["sh000001", "sz399001", "sh600519", "sz000858"]},
     "todo": ["给 Kindle 充满电", "看一眼明天的课"],
     "sticky": "别熬夜，屏幕暗一点，眼睛要紧。",
+    "ai_note": {
+        "enabled": False,
+        "api_base": "https://api.deepseek.com/v1",
+        "model": "deepseek-chat",
+        "api_key": "",
+        "prompt": "请写一句适合展示在电子墨水屏桌面看板上的简短中文提醒或语录（15~28字，温暖克制、不带引号、不带表情符号）。",
+    },
 }
 
 _config_cache = {"mtime": None, "cfg": None}
@@ -773,6 +848,11 @@ def _mod_token(d, img, box, cfg):
     j = read_usage()
     now = datetime.now()
     section(d, x + 20, y + 8, "TOKEN · 近 7 天（元）")
+    if not j:
+        d.text((x + 20, y + 54), "未检测到 usage.json", font=font(20, True), fill=BLACK)
+        d.text((x + 20, y + 88), "需配合外部工具（如 dsh）导出用量数据", font=font(16), fill=GRAY)
+        d.text((x + 20, y + 114), "也可在看板控制台切换为性能/待办/课表模块", font=font(15), fill=GRAY)
+        return
     costs = daily_costs(j, 7)
     vals = [c for _, c in costs]
     labs = [l for l, _ in costs]
@@ -2523,9 +2603,9 @@ a.hit{position:absolute;display:block;}</style>
 MODULES.update({
     "clock": {"name": "时钟", "draw": _mod_clock},
     "weather": {"name": "天气", "draw": _mod_weather},
-    "token": {"name": "白饭", "draw": _mod_token},
+    "token": {"name": "API 用量", "draw": _mod_token},
     "perf": {"name": "性能", "draw": _mod_perf},
-    "note": {"name": "大肥鱼", "draw": _mod_note},
+    "note": {"name": "每日语录", "draw": _mod_note},
     "stock": {"name": "股票", "draw": _mod_stock},
     "nextclass": {"name": "课程显示", "draw": _mod_nextclass},
     "todo": {"name": "日程", "draw": _mod_todo},
