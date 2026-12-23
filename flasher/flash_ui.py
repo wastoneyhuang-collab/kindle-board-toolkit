@@ -1,9 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Kindle 一键刷机 · 桌面版
+"""Kindle Flasher - Desktop utility for Kindle KT4 (5.18.1)."""
 
-双击运行，所有操作都在这个窗口里点：
-文件准备 → 拔线开书 → 验证 → 清填盘 → 装 KOReader。
-"""
 import ctypes
 import os
 import sys
@@ -34,7 +31,6 @@ def _writable(path):
 
 
 def pick_base():
-    """优先用程序所在目录；装在只读位置时退到 %LOCALAPPDATA%\\KindleFlash。"""
     if _writable(APP_DIR):
         return APP_DIR
     base = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "KindleFlash")
@@ -43,8 +39,6 @@ def pick_base():
 
 
 def ensure_resources(base, jb):
-    """首次运行时把 exe 内打包的越狱材料解到 jailbreak/ 目录；
-    不首次也每次顺手刷新插件（几十 KB，省得升级了还是旧插件）。"""
     need = [os.path.join(jb, "jb-offline.so"), os.path.join(jb, "jb.sh"),
             os.path.join(jb, "spidercat-offline.azw3"), os.path.join(jb, KO_NAME)]
     plugin = os.path.join(jb, "board.koplugin")
@@ -68,7 +62,6 @@ def ensure_resources(base, jb):
                  or os.path.isdir(os.path.join(base, "board.koplugin"))))
 
 
-# 打包后 __file__ 在临时解包目录，资源一律按 exe/脚本所在目录找
 BASE = pick_base()
 JB = os.path.join(BASE, "jailbreak")
 resources_ok = ensure_resources(BASE, JB)
@@ -83,13 +76,24 @@ fc.SRC = {
              "dst": os.path.join("documents", "spidercat.azw3"), "size": 484178},
 }
 
-BG = "#f4f6f9"
-CARD = "#ffffff"
-INK = "#1d2430"
-MUTED = "#6b7684"
-BLUE = "#2160d8"
-RED = "#c0392b"
-GREEN = "#1e8e4f"
+# Win11 minimal light palette
+BG = "#f3f3f3"
+SURFACE = "#ffffff"
+BORDER = "#e5e5e5"
+BTN_BG = "#fbfbfb"
+BTN_HOVER = "#f0f0f0"
+BTN_BORDER = "#d1d1d1"
+ACCENT = "#0067c0"
+ACCENT_HOVER = "#005a9e"
+INK = "#1a1a1a"
+MUTED = "#616161"
+OK_FG = "#0f7b0f"
+ERR_FG = "#c42b1c"
+WARN_FG = "#9d5d00"
+LOG_BG = "#fafafa"
+
+UI_FONT = "Microsoft YaHei UI"
+MONO_FONT = "Consolas"
 
 
 class App(object):
@@ -97,79 +101,118 @@ class App(object):
         self.root = root
         self.busy = False
         self.last_log = None
-        root.title("Kindle 一键刷机")
-        root.geometry("820x700")
-        root.minsize(760, 640)
+        root.title("Kindle Flasher")
+        root.geometry("760x580")
+        root.minsize(700, 520)
         root.configure(bg=BG)
         self._build()
         self.tick()
 
-    # ---------- 界面 ----------
-    def _card(self, parent, **kw):
-        f = tk.Frame(parent, bg=CARD, highlightthickness=1,
-                     highlightbackground="#e3e7ee")
-        f.pack(fill="x", padx=18, pady=(0, 12), **kw)
+    # ---------- UI Helpers ----------
+    def _panel(self, parent, pady=(0, 10), expand=False):
+        f = tk.Frame(parent, bg=SURFACE, highlightthickness=1,
+                     highlightbackground=BORDER)
+        f.pack(fill="both" if expand else "x", expand=expand, padx=16, pady=pady)
         return f
 
+    def _btn(self, parent, text, cmd, accent=False, subtle=False, side="left", padx=(0, 8)):
+        bg = ACCENT if accent else (BG if subtle else BTN_BG)
+        fg = "#ffffff" if accent else INK
+        abg = ACCENT_HOVER if accent else BTN_HOVER
+        b = tk.Button(
+            parent,
+            text=text,
+            command=cmd,
+            relief="flat",
+            bd=0,
+            cursor="hand2",
+            font=(UI_FONT, 9, "bold") if accent else (UI_FONT, 9),
+            padx=14 if not subtle else 10,
+            pady=6 if not subtle else 4,
+            bg=bg,
+            fg=fg,
+            activebackground=abg,
+            activeforeground=fg,
+            disabledforeground="#a0a0a0",
+            highlightthickness=1,
+            highlightbackground=ACCENT if accent else BTN_BORDER,
+        )
+        b.pack(side=side, padx=padx)
+        return b
+
+    # ---------- Layout ----------
     def _build(self):
+        # Header
         head = tk.Frame(self.root, bg=BG)
-        head.pack(fill="x", padx=20, pady=(16, 10))
-        tk.Label(head, text="Kindle 一键刷机", bg=BG, fg=INK,
-                 font=("Microsoft YaHei UI", 19, "bold")).pack(anchor="w")
-        tk.Label(head, text="文件准备、填盘、验证、装 KOReader 都在这里点；你只需要插拔线、在 Kindle 上点开那本书。",
-                 bg=BG, fg=MUTED, font=("Microsoft YaHei UI", 10)).pack(anchor="w", pady=(4, 0))
+        head.pack(fill="x", padx=16, pady=(14, 10))
 
-        # 设备
-        card = self._card(self.root)
-        tk.Label(card, text="设备", bg=CARD, fg=INK,
-                 font=("Microsoft YaHei UI", 12, "bold")).pack(anchor="w", padx=16, pady=(12, 2))
-        self.dev_label = tk.Label(card, text="正在查找 Kindle…", bg=CARD, fg=INK,
-                                  font=("Microsoft YaHei UI", 13, "bold"), anchor="w")
-        self.dev_label.pack(fill="x", padx=16)
-        self.dev_sub = tk.Label(card, text="", bg=CARD, fg=MUTED,
-                                font=("Microsoft YaHei UI", 10), anchor="w")
-        self.dev_sub.pack(fill="x", padx=16, pady=(2, 12))
+        left_h = tk.Frame(head, bg=BG)
+        left_h.pack(side="left")
+        tk.Label(left_h, text="Kindle Flasher", bg=BG, fg=INK,
+                 font=(UI_FONT, 14, "bold")).pack(side="left")
+        tk.Label(left_h, text="KT4 / 5.18.1", bg=BG, fg=MUTED,
+                 font=(MONO_FONT, 9)).pack(side="left", padx=(10, 0), pady=(3, 0))
 
-        # 第 1 步
-        card = self._card(self.root)
-        tk.Label(card, text="第 1 步 · 一键开始", bg=CARD, fg=INK,
-                 font=("Microsoft YaHei UI", 12, "bold")).pack(anchor="w", padx=16, pady=(12, 8))
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", padx=16)
-        self.btn_start = self._btn(row, "开始刷机（一键）", self.on_start, primary=True, big=True)
-        self.btn_fill = self._btn(row, "填盘防更新（可选，约 20 分钟）", self.on_fill)
-        self.btn_cancel = self._btn(row, "停止填盘", self.on_cancel)
-        tk.Label(card, text="一键模式不填盘，刷机期间别连 WiFi 就不会被官方更新；想彻底锁住更新再点填盘。",
-                 bg=CARD, fg=MUTED, font=("Microsoft YaHei UI", 9), wraplength=740,
-                 justify="left").pack(anchor="w", padx=16, pady=(8, 12))
+        self._btn(head, "说明文档", self.on_help, subtle=True, side="right", padx=(0, 0))
 
-        # 第 2 步
-        card = self._card(self.root)
-        tk.Label(card, text="第 2 步 · 拔线，在 Kindle 上打开那本书", bg=CARD, fg=INK,
-                 font=("Microsoft YaHei UI", 12, "bold")).pack(anchor="w", padx=16, pady=(12, 6))
-        self.hint = tk.Label(card, text="插上 Kindle，点上面的「开始刷机（一键）」。", bg=CARD,
-                             fg=MUTED, font=("Microsoft YaHei UI", 11), wraplength=740,
+        # Device Status Strip
+        dev_box = self._panel(self.root)
+        dev_row = tk.Frame(dev_box, bg=SURFACE)
+        dev_row.pack(fill="x", padx=14, pady=(10, 4))
+        self.dev_dot = tk.Label(dev_row, text="●", bg=SURFACE, fg=MUTED,
+                                font=(UI_FONT, 10))
+        self.dev_dot.pack(side="left", padx=(0, 6))
+        self.dev_label = tk.Label(dev_row, text="检测设备中...", bg=SURFACE, fg=INK,
+                                  font=(UI_FONT, 10, "bold"), anchor="w")
+        self.dev_label.pack(side="left")
+        self.jb_badge = tk.Label(dev_row, text="", bg=SURFACE, fg=MUTED,
+                                 font=(MONO_FONT, 9))
+        self.jb_badge.pack(side="right")
+
+        self.dev_sub = tk.Label(dev_box, text="", bg=SURFACE, fg=MUTED,
+                                font=(MONO_FONT, 9), anchor="w")
+        self.dev_sub.pack(fill="x", padx=14, pady=(0, 10))
+
+        # Primary Workflow
+        main_box = self._panel(self.root)
+        tk.Label(main_box, text="主流程", bg=SURFACE, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(anchor="w", padx=14, pady=(10, 6))
+
+        row_main = tk.Frame(main_box, bg=SURFACE)
+        row_main.pack(fill="x", padx=14, pady=(0, 8))
+        self.btn_start = self._btn(row_main, "1. 写入 JB", self.on_start, accent=True)
+        self.btn_verify = self._btn(row_main, "2. 校验状态", self.on_verify)
+        self.btn_ko = self._btn(row_main, "3. 安装 KOReader", self.on_ko)
+        self.btn_board = self._btn(row_main, "4. 安装看板插件", self.on_board)
+
+        sep = tk.Frame(main_box, bg=BORDER, height=1)
+        sep.pack(fill="x", padx=14, pady=(2, 8))
+
+        self.hint = tk.Label(main_box, text="连接 Kindle USB 存储后开始。", bg=SURFACE,
+                             fg=MUTED, font=(UI_FONT, 9), wraplength=690,
                              justify="left", anchor="w")
-        self.hint.pack(fill="x", padx=16, pady=(0, 10))
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", padx=16, pady=(0, 14))
-        self.btn_verify = self._btn(row, "插回后验证结果", self.on_verify)
-        self.btn_unfill = self._btn(row, "清空填盘文件", self.on_unfill)
-        self.btn_ko = self._btn(row, "安装 KOReader", self.on_ko, primary=True)
-        self.btn_repair = self._btn(row, "修复重复入口", self.on_repair)
-        self.btn_board = self._btn(row, "安装看板入口", self.on_board)
-        row2 = tk.Frame(card, bg=CARD)
-        row2.pack(fill="x", padx=16, pady=(0, 14))
-        self._btn(row2, "打开使用说明（KOReader 怎么用 / 看板怎么连）", self.on_help)
+        self.hint.pack(fill="x", padx=14, pady=(0, 10))
 
-        # 日志
-        card = self._card(self.root)
-        tk.Label(card, text="运行日志", bg=CARD, fg=INK,
-                 font=("Microsoft YaHei UI", 12, "bold")).pack(anchor="w", padx=16, pady=(12, 6))
-        wrap = tk.Frame(card, bg=CARD)
-        wrap.pack(fill="both", expand=True, padx=16, pady=(0, 14))
-        self.log = tk.Text(wrap, height=9, bg="#f7f9fc", fg="#33404f", relief="flat",
-                           font=("Consolas", 9), wrap="word", padx=10, pady=8)
+        # Maintenance Strip
+        maint_box = self._panel(self.root)
+        maint_row = tk.Frame(maint_box, bg=SURFACE)
+        maint_row.pack(fill="x", padx=14, pady=9)
+        tk.Label(maint_row, text="维护", bg=SURFACE, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(side="left", padx=(0, 12))
+        self.btn_fill = self._btn(maint_row, "填盘防更新", self.on_fill, subtle=True)
+        self.btn_cancel = self._btn(maint_row, "停止填盘", self.on_cancel, subtle=True)
+        self.btn_unfill = self._btn(maint_row, "清理填盘", self.on_unfill, subtle=True)
+        self.btn_repair = self._btn(maint_row, "修复重复入口", self.on_repair, subtle=True)
+
+        # Log Output
+        log_box = self._panel(self.root, pady=(0, 14), expand=True)
+        tk.Label(log_box, text="输出日志", bg=SURFACE, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(anchor="w", padx=14, pady=(8, 4))
+        wrap = tk.Frame(log_box, bg=LOG_BG, highlightthickness=1,
+                        highlightbackground=BORDER)
+        wrap.pack(fill="both", expand=True, padx=14, pady=(0, 12))
+        self.log = tk.Text(wrap, height=10, bg=LOG_BG, fg="#2b2b2b", relief="flat",
+                           font=(MONO_FONT, 9), wrap="word", padx=10, pady=8)
         sb = ttk.Scrollbar(wrap, orient="vertical", command=self.log.yview)
         self.log.configure(yscrollcommand=sb.set)
         self.log.pack(side="left", fill="both", expand=True)
@@ -177,27 +220,15 @@ class App(object):
         self.log.configure(state="disabled")
 
         if not resources_ok:
-            fc.log("× 越狱材料不完整：%s 里缺少文件，请重新下载完整程序" % JB)
+            fc.log("[WARN] jailbreak 资源目录不完整: %s" % JB)
 
-    def _btn(self, parent, text, cmd, primary=False, big=False):
-        b = tk.Button(parent, text=text, command=cmd, relief="flat", cursor="hand2",
-                      font=("Microsoft YaHei UI", 11, "bold") if big else ("Microsoft YaHei UI", 10),
-                      padx=18 if big else 14, pady=10 if big else 8,
-                      bg=BLUE if primary else "#e8edf5",
-                      fg="#ffffff" if primary else INK,
-                      activebackground="#1a52ba" if primary else "#dbe4f0",
-                      activeforeground="#ffffff" if primary else INK,
-                      disabledforeground="#9aa5b4")
-        b.pack(side="left", padx=(0, 10))
-        return b
-
-    # ---------- 状态刷新 ----------
+    # ---------- Status Polling ----------
     def tick(self):
         try:
             st = fc.status()
             self.render(st)
         except Exception as exc:  # noqa: BLE001
-            self.hint.configure(text="状态读取失败：%s" % exc, fg=RED)
+            self.hint.configure(text="状态轮询异常: %s" % exc, fg=ERR_FG)
         self.root.after(1000, self.tick)
 
     def render(self, st):
@@ -207,27 +238,28 @@ class App(object):
         files = st.get("files") or {}
 
         if dev:
-            jb = "已越狱" if st.get("jailbroken") else "未越狱"
-            self.dev_label.configure(
-                text="%s  %s" % (dev["drive"], dev["label"]), fg=INK)
-            self.dev_sub.configure(
-                text="剩余 %d MB / 共 %d MB    fillers %d MB    %s%s" % (
-                    dev["free_mb"], dev["total_mb"], dev["fillers_mb"], jb,
-                    ("（%s）" % st["jailbroken_at"]) if st.get("jailbroken_at") else ""),
-                fg=GREEN if st.get("jailbroken") else MUTED)
+            jb_ok = bool(st.get("jailbroken"))
             names = ("jbso", "jbsh", "book")
-            ready = 0
-            for key in names:
-                item = files.get(key)
-                if item.get("ok") if isinstance(item, dict) else bool(item):
-                    ready += 1
-            if ready < 3:
-                self.dev_sub.configure(
-                    text="剩余 %d MB / 共 %d MB    fillers %d MB    %s    文件还没放好" % (
-                        dev["free_mb"], dev["total_mb"], dev["fillers_mb"], jb))
+            ready = sum(
+                1 for k in names
+                if (files.get(k).get("ok") if isinstance(files.get(k), dict) else bool(files.get(k)))
+            )
+            self.dev_dot.configure(fg=OK_FG)
+            self.dev_label.configure(text="%s %s" % (dev["drive"], dev["label"]), fg=INK)
+            jb_txt = "JAILBROKEN" if jb_ok else "STOCK"
+            if jb_ok and st.get("jailbroken_at"):
+                jb_txt += " (%s)" % st["jailbroken_at"]
+            self.jb_badge.configure(text=jb_txt, fg=OK_FG if jb_ok else MUTED)
+            self.dev_sub.configure(
+                text="Free %d / %d MB  |  Fillers %d MB  |  JB Files %d/3" % (
+                    dev["free_mb"], dev["total_mb"], dev["fillers_mb"], ready),
+                fg=MUTED,
+            )
         else:
-            self.dev_label.configure(text="没找到 Kindle 磁盘", fg=RED)
-            self.dev_sub.configure(text="用数据线把 Kindle 插上电脑，等它出现在「此电脑」里。", fg=MUTED)
+            self.dev_dot.configure(fg=ERR_FG)
+            self.dev_label.configure(text="未检测到 Kindle", fg=INK)
+            self.jb_badge.configure(text="OFFLINE", fg=MUTED)
+            self.dev_sub.configure(text="请通过 USB 连接 Kindle 并确认已挂载为磁盘。", fg=MUTED)
 
         running = bool(fill.get("running")) or bool(ko.get("running")) or self.busy
         has_dev = bool(dev)
@@ -239,6 +271,7 @@ class App(object):
             state="normal" if (has_dev and dev["fillers_mb"] > 0 and not running) else "disabled")
         self.btn_ko.configure(
             state="normal" if (has_dev and st.get("jailbroken") and not running) else "disabled")
+        self.btn_repair.configure(state="normal" if (has_dev and not running) else "disabled")
         self.btn_board.configure(
             state="normal" if (has_dev and st.get("jailbroken")
                                and (ko.get("done") or st.get("board_installed")) and not running)
@@ -248,50 +281,46 @@ class App(object):
             total = fill.get("total") or 0
             writ = fill.get("written") or 0
             eta = int(fill.get("eta") or 0)
-            self._hint("正在填盘 %d%% · 已写 %.0f / %.0f MB · %.1f MB/s · 约剩 %d 分钟" % (
+            self._hint("填盘中 %d%% (%.0f / %.0f MB, %.1f MB/s, ETA ~%d min)" % (
                 int(fill.get("percent") or 0), writ / 1048576.0, total / 1048576.0,
                 float(fill.get("speed") or 0), max(1, eta // 60)), MUTED)
         elif ko.get("running"):
-            self._hint("正在安装 KOReader %d%% · %s" % (
+            self._hint("安装 KOReader %d%% - %s" % (
                 int(ko.get("percent") or 0), ko.get("stage") or ""), MUTED)
         elif ko.get("error"):
-            self._hint("KOReader 安装失败：%s" % ko["error"], RED)
+            self._hint("KOReader 安装失败: %s" % ko["error"], ERR_FG)
         elif st.get("board_installed"):
             bd = st.get("board") or {}
-            self._hint("看板入口装好了 ✓ 拔线回书库，点 Kindle Board 就是看板；电脑上要开着看板程序（启动看板.bat）"
-                       + ("，地址 %s。" % bd["server"] if bd.get("server") else "。"), GREEN)
+            srv = (" (%s)" % bd["server"]) if bd.get("server") else ""
+            self._hint("看板插件已安装%s。拔线后在书库打开 Kindle Board 即可。" % srv, OK_FG)
         elif ko.get("done"):
-            self._hint("KOReader 装好了 ✓ 拔线后在 Kindle 书库打开 KOReader 图标：第一次选「简体中文」和字体；"
-                       "想回原生书库，点屏幕上方呼出菜单找「退出」。也可以点「安装看板入口」，"
-                       "以后书库点 Kindle Board 就能直接看板。", GREEN)
+            self._hint("KOReader 已安装。可直接拔线使用，或继续点击「4. 安装看板插件」。", OK_FG)
         elif st.get("jailbroken"):
-            self._hint("越狱成功 ✓ JAILBROKEN.txt 已经出现，先点「清空填盘文件」把空间还回去，再点「安装 KOReader」。", GREEN)
+            self._hint("已检测到 JAILBROKEN.txt。如有填盘请先清理，随后安装 KOReader。", OK_FG)
         elif not has_dev and st.get("stage") == "ready":
-            self._hint("数据线已经拔掉了，保持别插。拿 Kindle 打开书库第一页的 spidercat，"
-                       "点开等它闪屏跑完、自动重启，跑完再把线插回电脑。", INK)
+            self._hint("已拔线。在 Kindle 书库打开 spidercat.azw3，等待自动重启后重新连接并校验。", INK)
         elif not has_dev:
-            self._hint("先把 Kindle 插上电脑，点上面的「开始刷机（一键）」。", MUTED)
+            self._hint("等待设备接入。刷机期间保持 Kindle 飞行模式 / 关闭 Wi-Fi。", MUTED)
         elif st.get("stage") == "ready":
-            self._hint("文件已经放好了：现在拔掉数据线，在 Kindle 书库第一页点开 spidercat，"
-                       "等它闪屏跑完、自动重启。跑的时候别按电源键、别关机、别插电脑、别连 WiFi。", RED)
+            self._hint("JB 文件已写入。请安全弹出并拔线，在 Kindle 书库打开 spidercat.azw3 触发越狱。", WARN_FG)
         elif st.get("stage") == "failed":
-            self._hint("上次验证没通过：确认那本书真的点开了、设备也重启过了，再点一次「插回后验证结果」。", RED)
+            self._hint("未通过校验：请确认已运行 spidercat.azw3 并完成重启，再重新校验。", ERR_FG)
         else:
-            self._hint("插上 Kindle，点上面的「开始刷机（一键）」。", MUTED)
+            self._hint("设备就绪。点击「1. 写入 JB」开始，防更新填盘可在下方维护区按需执行。", MUTED)
 
         logs = st.get("log") or []
         if logs != self.last_log:
             self.last_log = list(logs)
             self.log.configure(state="normal")
             self.log.delete("1.0", "end")
-            self.log.insert("end", "\n".join(logs) if logs else "等待操作…")
+            self.log.insert("end", "\n".join(logs) if logs else "Ready.")
             self.log.see("end")
             self.log.configure(state="disabled")
 
     def _hint(self, text, color):
         self.hint.configure(text=text, fg=color)
 
-    # ---------- 动作 ----------
+    # ---------- Actions ----------
     def _run(self, fn, name):
         if self.busy:
             return
@@ -300,54 +329,52 @@ class App(object):
             self.render(fc.status())
         except Exception as exc:  # noqa: BLE001
             self.busy = False
-            self.hint.configure(text="状态刷新失败：%s" % exc, fg=RED)
+            self.hint.configure(text="状态刷新异常: %s" % exc, fg=ERR_FG)
             return
+
         def work():
             try:
                 res = fn()
             except Exception as exc:  # noqa: BLE001
                 res = {"ok": False, "error": str(exc)}
             self.root.after(0, lambda: self._done(res, name))
+
         threading.Thread(target=work, daemon=True).start()
 
     def on_help(self):
-        path = os.path.join(BASE, "使用说明.txt")
-        if os.path.exists(path):
-            try:
-                os.startfile(path)
-            except OSError:
-                messagebox.showinfo("使用说明", path)
-        else:
-            messagebox.showinfo("使用说明", "没找到 使用说明.txt。\n请确认压缩包是完整解压出来的，"
-                                        "说明书要和 KindleFlash.exe 放在同一层目录。")
+        for candidate in (
+            os.path.join(BASE, "使用说明.txt"),
+            os.path.join(os.path.dirname(BASE), "docs", "USAGE.md"),
+        ):
+            if os.path.exists(candidate):
+                try:
+                    os.startfile(candidate)
+                    return
+                except OSError:
+                    messagebox.showinfo("说明文档", candidate)
+                    return
+        messagebox.showinfo("说明文档", "未找到使用说明文件（docs/USAGE.md 或 使用说明.txt）。")
 
     def _done(self, res, name):
         self.busy = False
         if not res.get("ok"):
-            messagebox.showerror("出错了", res.get("error") or "未知错误")
+            messagebox.showerror("操作失败", res.get("error") or "未知错误")
         elif name == "verify":
             if res.get("jailbroken"):
-                messagebox.showinfo("验证结果", "越狱成功 ✓\n\nJAILBROKEN.txt 已经出现。\n"
-                                              "接着点「清空填盘文件」，再点「安装 KOReader」。")
+                messagebox.showinfo("校验通过", "检测到 JAILBROKEN.txt。\n\n可执行清理填盘（如有）并安装 KOReader。")
             else:
                 extra = ""
                 if res.get("hints"):
-                    extra = "\n\n日志痕迹：\n" + "\n".join(res["hints"])[:800]
-                messagebox.showwarning("验证结果", (res.get("detail") or "没有发现 JAILBROKEN.txt") + extra)
+                    extra = "\n\n日志:\n" + "\n".join(res["hints"])[:800]
+                messagebox.showwarning("校验未通过", (res.get("detail") or "未找到 JAILBROKEN.txt") + extra)
         elif name == "start":
-            messagebox.showinfo("文件已就位", "三个文件都放好了。\n\n现在拔掉数据线，"
-                                            "在 Kindle 书库第一页点开 spidercat。")
+            messagebox.showinfo("写入完成", "JB 文件已写入 Kindle。\n\n安全弹出并拔线后，在书库打开 spidercat.azw3 等待重启。")
         elif name == "ko":
-            messagebox.showinfo(
-                "KOReader 装好了 ✓",
-                "拔掉数据线，在 Kindle 书库打开 KOReader 图标（一本书的样子）。\n\n"
-                "· 第一次进去：选「简体中文」和字体，就能开始看书；\n"
-                "· 想回原生书库：点屏幕上方呼出菜单，找「退出」；\n"
-                "· 书库里要是看到两个 KOReader，点「修复重复入口」，清掉旧的再装一次。")
+            messagebox.showinfo("安装完成", "KOReader 已部署至 Kindle。\n\n拔线后在书库打开 KOReader；如出现重复图标可使用「修复重复入口」。")
         elif name == "repair" and res.get("message"):
-            messagebox.showinfo("旧入口清掉了", res["message"])
+            messagebox.showinfo("清理完成", res["message"])
         elif name == "board" and res.get("message"):
-            messagebox.showinfo("看板入口装好了 ✓", res["message"])
+            messagebox.showinfo("部署完成", res["message"])
         self.render(fc.status())
 
     def on_start(self):
@@ -366,21 +393,17 @@ class App(object):
         self._run(fc.remove_fillers, "unfill")
 
     def on_ko(self):
-        if not messagebox.askyesno("安装 KOReader", "把 KOReader 解压到 Kindle 根目录并生成启动器？"):
+        if not messagebox.askyesno("安装 KOReader", "解压 KOReader 至 Kindle 根目录并写入启动入口？"):
             return
         self._run(fc.install_koreader, "ko")
 
     def on_repair(self):
-        if not messagebox.askyesno("修复重复入口",
-                                   "清掉旧的 KOReader 入口（只删启动器和旧索引，不动 koreader 程序）？\n\n"
-                                   "做完拔线看一眼书库，再插回来重新点「安装 KOReader」。"):
+        if not messagebox.askyesno("修复重复入口", "清理旧的 KOReader 启动入口与索引（保留程序本体）？"):
             return
         self._run(fc.reset_koreader_launcher, "repair")
 
     def on_board(self):
-        if not messagebox.askyesno("安装看板入口",
-                                   "在 Kindle 书库生成「Kindle Board」入口（和以前一样，点开就是看板）？\n\n"
-                                   "电脑上的看板程序要开着，Kindle 和电脑连同一个 WiFi。"):
+        if not messagebox.askyesno("安装看板插件", "写入 board.koplugin 并在书库生成 Kindle Board 启动入口？"):
             return
         self._run(fc.install_board, "board")
 
