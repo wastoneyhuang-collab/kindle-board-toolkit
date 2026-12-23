@@ -50,7 +50,7 @@ GRAY = (110, 110, 110)
 LIGHT = (185, 185, 185)
 WHITE = (255, 255, 255)
 
-DEFAULT_NOTE = "今天也在这儿陪你喵。"
+DEFAULT_NOTE = "保持专注，按自己的节奏前进。"
 WEATHER_CITY = "101230101"  # 福州
 WEATHER_CACHE = {"at": 0, "data": None}
 
@@ -636,7 +636,7 @@ CONFIG_JSON = _local("board.config.json", os.path.join(_BASE, "board.config.json
 
 DEFAULT_CONFIG = {
     "version": 1,
-    "city": "福州闽侯",
+    "city": "福州",
     "left": {
         "top": {"module": "clock", "detail": "calendar"},
         "bottom": {"module": "weather", "detail": "weather"},
@@ -737,7 +737,7 @@ def _mod_clock(d, img, box, cfg):
 def _mod_weather(d, img, box, cfg):
     x, y, x1, y1 = box
     wx = weather()
-    section(d, x + 4, y + 16, "天气 · " + (cfg.get("city") or "福州闽侯"), 320)
+    section(d, x + 4, y + 16, "天气 · " + (cfg.get("city") or "本地"), 320)
     if not wx:
         d.text((x + 4, y + 50), "天气没取到", font=font(24), fill=GRAY)
         return
@@ -1045,9 +1045,10 @@ def render_detail_weather():
     wx = weather()
     img = Image.new("RGB", (W, H), WHITE)
     d = ImageDraw.Draw(img)
-    _detail_frame(d, "天气 · 福州闽侯", now.strftime("%Y-%m-%d %H:%M"))
+    city = load_config().get("city") or "本地"
+    _detail_frame(d, "天气 · " + city, now.strftime("%Y-%m-%d %H:%M"))
     if not wx:
-        d.text((60, 200), "天气没取到，等会儿再来看看喵。", font=font(24), fill=GRAY)
+        d.text((60, 200), "暂未获取到天气数据，请稍后重试。", font=font(24), fill=GRAY)
         return img
 
     t = wx.get("temp")
@@ -1820,7 +1821,8 @@ def render_board600():
     d.line((20, 156, 580, 156), fill=LIGHT, width=2)
 
     wx = weather()
-    d.text((22, 166), "天气 · 福州闽侯", font=font(20, True), fill=BLACK)
+    city = load_config().get("city") or "本地"
+    d.text((22, 166), "天气 · " + city, font=font(20, True), fill=BLACK)
     if wx:
         t = wx.get("temp")
         temp_txt = "--"

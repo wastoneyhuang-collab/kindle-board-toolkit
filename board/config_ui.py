@@ -40,13 +40,13 @@ CONFIG_PATH = board.CONFIG_JSON
 MODULE_LABELS = {
     "clock": "时钟",
     "weather": "天气",
-    "token": "白饭用量",
+    "token": "API / Token 用量",
     "perf": "性能",
     "stock": "股票",
     "nextclass": "课程显示",
     "todo": "待办",
     "sticky": "便签",
-    "note": "我说的话",
+    "note": "每日语录",
 }
 # 时钟、天气固定在左边，日历点时钟进去看，右边只放内容模块
 RIGHT_CHOICES = ["token", "perf", "stock", "nextclass", "todo", "sticky", "note"]

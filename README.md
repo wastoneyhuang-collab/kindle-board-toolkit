@@ -1,5 +1,10 @@
 # Kindle Board Toolkit（Kindle 一键部署与电子墨水屏看板套件）
 
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
+![Lua](https://img.shields.io/badge/Lua-KOReader%20Plugin-2C2D72)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%2B%20Kindle%20KT4-lightgrey)
+![License](https://img.shields.io/badge/License-MIT-green)
+
 将闲置的 **Kindle（已验证 KT4 / J9G29R，固件 5.18.1）** 改造为桌面低功耗电子墨水屏信息看板的一站式工具集。
 
 项目整合了 **Windows 图形化一键刷机与部署工具**、**Python 服务端 800×600 墨水屏渲染引擎**、**可视化布局配置器** 以及 **KOReader Lua 触摸交互插件**，实现从环境部署、局域网地址自动同步到桌面常亮看板展示的完整闭环。
@@ -8,11 +13,31 @@
 
 ---
 
+## 系统架构
+
+```mermaid
+flowchart LR
+    subgraph PC["Windows 宿主机"]
+        UI["config_ui.py<br/>可视化布局配置 GUI"] --> CFG["board.config.json<br/>note.txt / schedule.ics / usage.json"]
+        CFG --> SRV["board.py<br/>HTTP 服务 + Pillow 800x600 渲染"]
+        SYNC["flasher/sync-address.ps1<br/>局域网 IP 识别与同步"]
+    end
+
+    subgraph Kindle["Kindle 设备 (KOReader)"]
+        ENTRY["KindleBoard.sh<br/>书库一键启动入口"] --> PLUGIN["board.koplugin (Lua)<br/>全屏显示 / 触摸详情 / 自动回首页"]
+    end
+
+    SRV -- "LAN HTTP (:8088)<br/>PNG 画面与详情页" --> PLUGIN
+    SYNC -. "USB 写入 server.txt<br/>与离线提示图" .-> Kindle
+```
+
+---
+
 ## 核心特性
 
 - **电子墨水屏看板引擎（`board/board.py`）**
   - 基于 Python + Pillow 服务端实时渲染 `800×600` 高对比度黑白/灰度 PNG，专为电子墨水屏优化排版与刷新体验。
-  - 模块化双栏布局：左侧固定时钟/日历与天气，右侧支持自由组合 **系统性能监控（CPU/内存/网速）**、**课程表/日程（`.ics`）**、**股票行情**、**待办清单**、**便签/语录**、**API 用量统计** 等模块。
+  - 模块化双栏布局：左侧固定时钟/日历与天气，右侧支持自由组合 **系统性能监控（CPU/内存/网速）**、**课程表/日程（`.ics`）**、**股票行情**、**待办清单**、**便签/每日语录**、**API / Token 用量统计** 等模块。
   - 支持触摸分区进入详情页，60 秒无操作自动返回首页。
 - **可视化布局配置工具（`board/config_ui.py`）**
   - 提供 Windows 桌面 GUI，无需手改 JSON 即可调整城市、右侧功能模块组合、股票代码与待办事项，并实时预览效果。
@@ -32,7 +57,7 @@ kindle-board-toolkit/
 │   ├── board.py                   # 800x600 服务端渲染与 HTTP 服务
 │   ├── config_ui.py               # 布局可视化配置 GUI
 │   ├── board.config.example.json  # 布局配置示例
-│   ├── note.txt                   # 语录示例
+│   ├── note.txt                   # 每日语录示例
 │   ├── start-board.bat            # Windows 一键启动（自动安装依赖）
 │   ├── start-board.vbs            # 后台静默启动脚本
 │   └── KindleBoardConfig.spec     # PyInstaller 打包配置
@@ -62,24 +87,18 @@ kindle-board-toolkit/
 - Windows 10 / 11
 - Python 3.10+（安装时勾选 `Add Python to PATH`）
 
-安装依赖：
-
 ```bash
 pip install -r requirements.txt
 ```
 
 ### 2. 启动看板服务端
-复制示例配置并启动服务：
-
 ```bash
 cd board
 copy board.config.example.json board.config.json
 python board.py
 ```
 
-或直接双击 `board/start-board.bat`（自动检测并安装 `Pillow` 与 `psutil` 后后台运行）。
-
-启动后，在电脑浏览器访问 `http://127.0.0.1:8088/board` 即可预览看板画面。
+或直接双击 `board/start-board.bat`（自动检测并安装 `Pillow` 与 `psutil` 后后台运行）。启动后访问 `http://127.0.0.1:8088/board` 即可预览看板画面。
 
 ### 3. 启动可视化配置器
 ```bash
@@ -89,6 +108,27 @@ python board/config_ui.py
 ### 4. 部署到 Kindle 与地址同步
 - 详细刷机、安装 KOReader、安装看板插件与排障步骤请查看 [详细使用说明](docs/USAGE.md)。
 - 电脑局域网 IP 变化导致 Kindle 连不上时，插上 Kindle 后双击 `flasher/sync-address.bat` 即可自动同步最新地址。
+
+---
+
+## 数据源与外部工具联动说明
+
+看板各模块均支持独立运行，部分扩展模块需要对应的本地数据文件（放入 `board/` 目录即可自动读取）：
+
+| 模块 | 依赖文件（位于 `board/`） | 说明 |
+| --- | --- | --- |
+| **每日语录（`note`）** | `note.txt` / `note_pool.json` | 可直接手动编辑 `note.txt`（1 分钟内刷新），也可配合外部 AI 助手定时写入每日文案 |
+| **API / Token 用量（`token`）** | `usage.json` | 需配合外部客户端/助手（如 `dsh`）导出的用量 JSON 文件；未提供时不影响其他模块运行 |
+| **课程表 / 日程（`nextclass`）** | `schedule.ics` | 标准 iCalendar (`.ics`) 文件，放入后自动解析下一节课程与周视图 |
+| **右下角配图** | `photo.png` | 可选，放入后自动裁剪并二值化/灰度化适配墨水屏显示 |
+
+---
+
+## 后续迭代计划（Roadmap）
+
+- [ ] **v1.1 统一控制面板**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
+- [ ] **v1.2 内置可选 AI 语录生成**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，同时内置默认本地语录池，解除对外部工具的依赖
+- [ ] **v1.3 局域网自动发现**：增加 UDP 广播 / mDNS 自动发现机制，电脑 IP 变更后 Kindle 自动重连，告别 USB 手动同步
 
 ---
 
