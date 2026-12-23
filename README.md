@@ -53,6 +53,9 @@ flowchart LR
 - **KOReader 原生交互插件（`koplugin/board.koplugin`）**
   - 基于 Lua 开发的 KOReader 插件，支持从 Kindle 书库通过 `KindleBoard.sh` 一键全屏进入看板，支持点按进入详情页、右上角长按退出及断网离线说明图提示。
   - **局域网 UDP 自动发现（v1.3）**：当电脑局域网 IP 变化导致旧地址连接失败时，Kindle 自动向局域网广播 `UDP :8089` 探测包，收到宿主机应答后自动从回包来源解析新 IP、写回 `server.txt` 并无缝重连，告别反复插线同步。
+- **3D 打印固定插槽（`hardware/`，SolidWorks 建模）**
+  - 左右分体式两片结构（[kindle-slot-left.stl](hardware/kindle-slot-left.stl) / [kindle-slot-right.stl](hardware/kindle-slot-right.stl)，支持 GitHub 网页直接 3D 预览），右侧预留 USB 数据线插口。
+  - **仅支持 Kindle 横放**，通过双面胶固定，适用于**左右两侧均有固定面**的场景（详见 [hardware/README.md](hardware/README.md)）。
 - **一键刷机部署与 IP 自动同步（`flasher/`）**
   - `flash_ui.py` + `flash_core.py`：封装 Kindle 识别、越狱材料写入、填盘防官方更新、越狱结果校验、KOReader 安装、重复入口修复及看板入口安装流程。
   - `sync-address.ps1`：自动识别宿主机有效物理网卡局域网 IP（过滤虚拟网卡），同步写入 Kindle 的 `kindleboard/server.txt`，并按当前 IP 重新渲染离线提示图。
@@ -85,6 +88,10 @@ kindle-board-toolkit/
 ├── docs/
 │   ├── board-preview.png          # 看板效果示意图
 │   └── USAGE.md                   # 详细操作与排障指南
+├── hardware/                      # SolidWorks 3D 打印结构件（支持网页 3D 预览）
+│   ├── README.md                  # 安装条件与使用说明
+│   ├── kindle-slot-left.stl       # 左侧插槽
+│   └── kindle-slot-right.stl      # 右侧插槽（带数据线插口）
 ├── requirements.txt               # Python 依赖
 ├── DISCLAIMER.md                  # 免责声明
 └── LICENSE                        # 开源协议
@@ -146,6 +153,8 @@ python board.py
 ---
 
 ## 致谢与开源说明
+
+> **AI 辅助开发说明**：本项目由本人主导需求规划、Kindle 真机环境调试、系统整合与 3D 结构建模，部分代码与脚本在 AI 辅助下完成开发与迭代。
 
 本项目源码仓库仅包含本人编写的脚本、服务端渲染引擎、GUI 配置工具及 KOReader Lua 插件，**不包含第三方闭源固件或大体积二进制安装包**。
 
