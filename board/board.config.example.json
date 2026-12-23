@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "city": "福州闽侯",
+  "left": {
+    "top": {
+      "module": "clock",
+      "detail": "calendar"
+    },
+    "bottom": {
+      "module": "weather",
+      "detail": "weather"
+    }
+  },
+  "right": [
+    {
+      "module": "token"
+    },
+    {
+      "module": "perf"
+    },
+    {
+      "module": "note"
+    }
+  ],
+  "stock": {
+    "codes": [
+      "sh000001",
+      "sz399001",
+      "sh600519",
+      "sz000858"
+    ]
+  },
+  "todo": [
+    "给 Kindle 充满电",
+    "看一眼明天的课"
+  ],
+  "sticky": "别熬夜，屏幕暗一点，眼睛要紧。"
+}

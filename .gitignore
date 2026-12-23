@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Build & PyInstaller artifacts
+build/
+dist/
+*.exe
+*.zip
+res.zip
+
+# Logs & backups
+*.log
+*.log.old
+*.bak
+*.bak-*
+*.tmp
+
+# Local personal config / data
+board/board.config.json
+board/usage.json
+board/schedule.ics
+board/photo.png
+board/note_pool.json
+board/note_state.json
+board/sessions/
+board/*.ttf
+
+# Third-party jailbreak binaries (not tracked in Git)
+jailbreak/
+*.azw3
+*.so
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
