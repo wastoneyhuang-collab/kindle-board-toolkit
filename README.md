@@ -4,11 +4,11 @@
 ![Lua](https://img.shields.io/badge/Lua-KOReader%20Plugin-2C2D72)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%2B%20Kindle%20KT4-lightgrey)
 ![License](https://img.shields.io/badge/License-MIT-green)
-![Status](https://img.shields.io/badge/v1.1--v1.3-Beta%20%E5%BE%85%E7%9C%9F%E6%9C%BA%E5%AE%9E%E6%B5%8B-orange)
+![Status](https://img.shields.io/badge/v1.1--v1.4-Beta%20%E5%BE%85%E7%9C%9F%E6%9C%BA%E5%AE%9E%E6%B5%8B-orange)
 
 > **版本状态说明**：
 > - **v1.0 核心功能（已真机验证）**：Kindle 第 10 代青春版（KT4 / `J9G29R`，固件 `5.18.1`）越狱部署、800×600 看板服务端渲染、KOReader 插件展示与触摸详情页、`sync-address.ps1` 地址同步。
-> - **v1.1 – v1.3 迭代特性（Beta，待真机实测）**：统一桌面控制台一键同步、可选内置 AI 每日语录、Kindle 端 `UDP :8089` 自动发现与新版 `Kindle Flasher` 界面已完成本机语法/模拟测试，尚未在 Kindle 真机完整实测，请谨慎尝鲜。
+> - **v1.1 – v1.4 迭代特性（Beta，待真机实测）**：统一桌面控制台一键同步、可选内置 AI 每日语录、Kindle 端 `UDP :8089` 自动发现、新版 `Kindle Flasher` 界面与一键 24h 常亮脚本已完成本机语法/模拟测试，尚未在 Kindle 真机完整实测，请谨慎尝鲜。
 
 将闲置的 **Kindle 第 10 代青春版（带阅读灯，型号 `J9G29R` / 代号 `KT4`，固件 `5.18.1`）** 改造为桌面低功耗电子墨水屏信息看板的一站式工具集。
 
@@ -59,7 +59,7 @@ flowchart LR
   - 左右分体式两片结构（[kindle-slot-left.stl](hardware/kindle-slot-left.stl) / [kindle-slot-right.stl](hardware/kindle-slot-right.stl)，支持 GitHub 网页直接 3D 预览），右侧预留 USB 数据线插口。
   - **仅支持 Kindle 横放**，通过双面胶固定，适用于**左右两侧均有固定面**的场景（详见 [hardware/README.md](hardware/README.md)）。
 - **一键刷机部署与 IP 自动同步（`flasher/`）**
-  - `flash_ui.py` + `flash_core.py`：封装 Kindle 识别、越狱材料写入、填盘防官方更新、越狱结果校验、KOReader 安装、重复入口修复及看板入口安装流程。
+  - `flash_ui.py` + `flash_core.py`：封装 Kindle 识别、越狱材料写入、填盘防官方更新、越狱结果校验、KOReader 安装、重复入口修复、看板入口安装以及 **一键写入 24h 常亮 / 恢复息屏脚本（`KeepAwake.sh` / `RestoreSleep.sh`）**。
   - `sync-address.ps1`：自动识别宿主机有效物理网卡局域网 IP（过滤虚拟网卡），同步写入 Kindle 的 `kindleboard/server.txt`，并按当前 IP 重新渲染离线提示图。
 
 ---
@@ -151,6 +151,7 @@ python board.py
 - [x] **v1.1 统一控制面板（Beta · 待真机验证）**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
 - [x] **v1.2 内置可选 AI 语录生成与优雅降级（Beta · 待真机验证）**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，内置默认语录池及 `token` 数据源引导提示，解除对外部工具的强依赖
 - [x] **v1.3 局域网自动发现（Beta · 待真机验证）**：增加 `UDP :8089` 广播发现与应答机制（PC 端应答已本机实测，Kindle 端待真机验证），电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连
+- [x] **v1.4 一键 24h 常亮脚本（Beta · 待真机验证）**：在 `Kindle Flasher` 维护区新增一键写入 `KeepAwake.sh` / `RestoreSleep.sh`（基于 `lipc-set-prop com.lab126.powerd preventScreenSaver`），支持在 Kindle 书库一键切换 24 小时常亮与恢复自动息屏
 
 ---
 

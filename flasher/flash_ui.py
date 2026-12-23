@@ -203,6 +203,7 @@ class App(object):
         self.btn_cancel = self._btn(maint_row, "停止填盘", self.on_cancel, subtle=True)
         self.btn_unfill = self._btn(maint_row, "清理填盘", self.on_unfill, subtle=True)
         self.btn_repair = self._btn(maint_row, "修复重复入口", self.on_repair, subtle=True)
+        self.btn_awake = self._btn(maint_row, "24h 亮屏脚本", self.on_keep_awake, subtle=True)
 
         # Log Output
         log_box = self._panel(self.root, pady=(0, 14), expand=True)
@@ -272,6 +273,8 @@ class App(object):
         self.btn_ko.configure(
             state="normal" if (has_dev and st.get("jailbroken") and not running) else "disabled")
         self.btn_repair.configure(state="normal" if (has_dev and not running) else "disabled")
+        self.btn_awake.configure(
+            state="normal" if (has_dev and st.get("jailbroken") and not running) else "disabled")
         self.btn_board.configure(
             state="normal" if (has_dev and st.get("jailbroken")
                                and (ko.get("done") or st.get("board_installed")) and not running)
@@ -375,6 +378,8 @@ class App(object):
             messagebox.showinfo("清理完成", res["message"])
         elif name == "board" and res.get("message"):
             messagebox.showinfo("部署完成", res["message"])
+        elif name == "keep_awake" and res.get("message"):
+            messagebox.showinfo("写入完成", res["message"])
         self.render(fc.status())
 
     def on_start(self):
@@ -406,6 +411,15 @@ class App(object):
         if not messagebox.askyesno("安装看板插件", "写入 board.koplugin 并在书库生成 Kindle Board 启动入口？"):
             return
         self._run(fc.install_board, "board")
+
+    def on_keep_awake(self):
+        if not messagebox.askyesno(
+            "24h 亮屏脚本",
+            "在 Kindle 书库写入 KeepAwake.sh（禁用自动息屏）与 RestoreSleep.sh（恢复息屏）？\n\n"
+            "底层调用 lipc-set-prop com.lab126.powerd preventScreenSaver，建议插电使用。",
+        ):
+            return
+        self._run(fc.install_keep_awake, "keep_awake")
 
 
 def main():

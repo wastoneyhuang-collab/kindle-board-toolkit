@@ -191,6 +191,7 @@ def status():
         }
         out["files"] = _file_state(root)
         out["board_installed"] = os.path.isfile(os.path.join(root, "documents", "KindleBoard.sh"))
+        out["keep_awake_installed"] = os.path.isfile(os.path.join(root, "documents", "KeepAwake.sh"))
         srv = os.path.join(root, "kindleboard", "server.txt")
         if os.path.isfile(srv):
             line = _safe_read(srv, 200).splitlines()
@@ -509,6 +510,50 @@ def install_board():
             "message": "看板入口装好了 ✓\n\n拔线回 Kindle 书库，第一页会多一个 Kindle Board，"
                        "点开就是看板（和以前一样，不用开浏览器）。\n\n电脑上要先把「启动看板.bat」跑起来，"
                        "Kindle 和电脑连同一个 WiFi。\n当前看板地址：%s" % server}
+
+
+KEEP_AWAKE_SH = (
+    "#!/bin/sh\n"
+    "# Name: KeepAwake (24h Always-On)\n"
+    "# Author: Wastoneyhuang-Collab\n"
+    "# DontUseFBInk\n"
+    "lipc-set-prop com.lab126.powerd preventScreenSaver 1\n"
+)
+
+RESTORE_SLEEP_SH = (
+    "#!/bin/sh\n"
+    "# Name: RestoreSleep (Auto-Sleep)\n"
+    "# Author: Wastoneyhuang-Collab\n"
+    "# DontUseFBInk\n"
+    "lipc-set-prop com.lab126.powerd preventScreenSaver 0\n"
+)
+
+
+def install_keep_awake():
+    """写入 24h 常亮 / 恢复自动息屏两个 Kindle 书库一键脚本（lipc preventScreenSaver）。"""
+    root = find_device()
+    if not root:
+        return {"ok": False, "error": "未检测到 Kindle 磁盘"}
+    doc = os.path.join(root, "documents")
+    try:
+        os.makedirs(doc, exist_ok=True)
+        with open(os.path.join(doc, "KeepAwake.sh"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(KEEP_AWAKE_SH)
+        with open(os.path.join(doc, "RestoreSleep.sh"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(RESTORE_SLEEP_SH)
+    except Exception as exc:  # noqa: BLE001
+        log("24h 亮屏脚本写入失败: %s" % exc)
+        return {"ok": False, "error": "写入失败: %s" % exc}
+    log("已写入常亮控制脚本: documents/KeepAwake.sh, documents/RestoreSleep.sh")
+    return {
+        "ok": True,
+        "message": (
+            "已写入两个书库快捷脚本：\n"
+            "  - KeepAwake.sh：禁用自动息屏（24h 常亮，建议插电使用）\n"
+            "  - RestoreSleep.sh：恢复默认自动息屏\n\n"
+            "拔线后在 Kindle 书库点击对应入口即可切换（重启后自动恢复默认）。"
+        ),
+    }
 
 
 # ---------- 验证 ----------

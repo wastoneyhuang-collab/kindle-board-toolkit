@@ -38,4 +38,5 @@
 - **界面可视化配置**：运行 `python board/config_ui.py`（或打包后的 `KindleBoardConfig.exe`）。
 - **自定义语录**：直接编辑 `board/note.txt` 保存即可，1 分钟内自动刷新。
 - **自定义数据**：可将 `schedule.ics`（课表/日程）、`photo.png`、`usage.json` 放入 `board/` 目录，程序会优先读取同目录文件。
+- **24 小时常亮（禁用自动息屏）**：可在 `Kindle Flasher` 维护区点击 **24h 亮屏脚本**，在书库生成 `KeepAwake.sh`（禁用息屏）与 `RestoreSleep.sh`（恢复自动息屏），拔线后在书库点击即可切换（建议插电使用）。
 - **开机自启**：按 `Win + R` 输入 `shell:startup`，将 `board/start-board.bat` 的快捷方式放入启动文件夹即可。
