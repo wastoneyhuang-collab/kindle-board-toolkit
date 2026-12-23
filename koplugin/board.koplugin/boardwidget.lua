@@ -13,14 +13,18 @@ local logger = require("logger")
 local ltn12 = require("ltn12")
 local _ = require("gettext")
 
+local socket = require("socket")
 local http = require("socket.http")
 local json = require("json")
 
 local Screen = Device.screen
 
 local DEFAULT_SERVER = "http://192.168.1.100:8088"
+local DISCOVERY_PORT = 8089
+local DISCOVERY_MAGIC = "KINDLEBOARD_DISCOVER"
 local CACHE_DIR = "/tmp/kindleboard"
-local SERVER_FILE = "/mnt/us/kindleboard/server.txt"
+local SERVER_DIR = "/mnt/us/kindleboard"
+local SERVER_FILE = SERVER_DIR .. "/server.txt"
 -- 连不上服务器时显示这张离线说明（随插件一起部署在插件目录里）
 local OFFLINE_PATH = "/mnt/us/koreader/plugins/board.koplugin/offline.png"
 
@@ -55,6 +59,40 @@ local function read_server()
         end
     end
     return DEFAULT_SERVER
+end
+
+local function save_server(url)
+    os.execute("mkdir -p " .. SERVER_DIR)
+    local f = io.open(SERVER_FILE, "w")
+    if f then
+        f:write(url .. "\n")
+        f:close()
+    end
+end
+
+local function discover_server()
+    local ok, found = pcall(function()
+        local udp = socket.udp()
+        if not udp then return nil end
+        udp:setoption("broadcast", true)
+        udp:settimeout(0.8)
+        for _ = 1, 2 do
+            udp:sendto(DISCOVERY_MAGIC, "255.255.255.255", DISCOVERY_PORT)
+            local data, ip = udp:receivefrom()
+            if data and ip then
+                local jok, info = pcall(json.decode, data)
+                if jok and type(info) == "table" and info.service == "kindleboard" then
+                    local port = tonumber(info.port) or 8088
+                    udp:close()
+                    return "http://" .. ip .. ":" .. tostring(port)
+                end
+            end
+        end
+        udp:close()
+        return nil
+    end)
+    if ok then return found end
+    return nil
 end
 
 local function read_all(path)
@@ -144,11 +182,31 @@ function BoardWidget:_request(url)
     return ok
 end
 
+function BoardWidget:_tryDiscover()
+    local now = os.time()
+    if self._last_discover and (now - self._last_discover) < 15 then
+        return false
+    end
+    self._last_discover = now
+    local found = discover_server()
+    if found and found ~= "" then
+        logger.info("KindleBoard: auto-discovered server", found)
+        self.server = found
+        save_server(found)
+        return true
+    end
+    return false
+end
+
 function BoardWidget:_loadLayout()
     self.regions = DEFAULT_REGIONS
     self.details = DEFAULT_DETAILS
     local tmp = CACHE_DIR .. "/layout.json"
-    if self:_fetch(self.server .. "/api/layout.json", tmp) then
+    local fetched = self:_fetch(self.server .. "/api/layout.json", tmp)
+    if not fetched and self:_tryDiscover() then
+        fetched = self:_fetch(self.server .. "/api/layout.json", tmp)
+    end
+    if fetched then
         local txt = read_all(tmp)
         local ok, data = false, nil
         if txt then
@@ -276,6 +334,10 @@ function BoardWidget:_showHome(force)
     self._offline = false
     local ok = self:_fetchAndShow(self.server .. self.home_path, CACHE_DIR .. "/home.png",
         force or not was_home or was_offline)
+    if not ok and self:_tryDiscover() then
+        self:_loadLayout()
+        ok = self:_fetchAndShow(self.server .. self.home_path, CACHE_DIR .. "/home.png", true)
+    end
     if ok then
         self._warned = nil
         if was_offline then

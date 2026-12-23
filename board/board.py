@@ -2647,9 +2647,43 @@ class BoardServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+DISCOVERY_PORT = 8089
+DISCOVERY_MAGIC = b"KINDLEBOARD_DISCOVER"
+
+
+def _discovery_responder(http_port, udp_port=DISCOVERY_PORT):
+    """局域网 UDP 自动发现应答器：收到 Kindle 广播探测包后立刻回复服务端口与标识。
+
+    Kindle 端直接从 UDP 回包来源地址取得宿主机真实可达 IP，避免多网卡/VPN 选错地址。
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind(("0.0.0.0", udp_port))
+    except OSError as exc:
+        print("discovery udp bind failed on %d: %s" % (udp_port, exc), flush=True)
+        sock.close()
+        return
+
+    reply = json.dumps(
+        {"service": "kindleboard", "port": int(http_port), "version": 1},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    print("discovery responder listening on udp://0.0.0.0:%d" % udp_port, flush=True)
+
+    while True:
+        try:
+            data, addr = sock.recvfrom(512)
+            if data and DISCOVERY_MAGIC in data:
+                sock.sendto(reply, addr)
+        except OSError:
+            time.sleep(0.2)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8088)
+    ap.add_argument("--discovery-port", type=int, default=DISCOVERY_PORT)
     args = ap.parse_args()
     if _board_alive(args.port):
         print("board already running on port %d, exit" % args.port, flush=True)
@@ -2659,6 +2693,11 @@ def main():
     threading.Thread(target=lambda: (time.sleep(20), sample_once()), daemon=True).start()
     threading.Thread(target=weather, daemon=True).start()
     threading.Thread(target=_note_slot_worker, daemon=True).start()
+    threading.Thread(
+        target=_discovery_responder,
+        args=(args.port, args.discovery_port),
+        daemon=True,
+    ).start()
     try:
         srv = BoardServer(("0.0.0.0", args.port), Handler)
     except OSError as exc:

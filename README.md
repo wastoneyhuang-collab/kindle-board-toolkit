@@ -28,7 +28,8 @@ flowchart LR
     end
 
     SRV -- "LAN HTTP (:8088)<br/>PNG 画面与详情页" --> PLUGIN
-    SYNC -. "USB 写入 server.txt<br/>与离线提示图" .-> Kindle
+    PLUGIN -. "UDP :8089 广播发现<br/>IP 变更自动重连" .-> SRV
+    SYNC -. "USB 写入 server.txt<br/>(首次或备用同步)" .-> Kindle
 ```
 
 ---
@@ -44,6 +45,7 @@ flowchart LR
   - 内置 `API / Token 用量` 数据源状态提示，以及 **每日语录独立管理**（支持手动编辑、本地语录池轮换、兼容外部 `dsh` 写入，或直接配置 DeepSeek / OpenAI 兼容 API Key 自动生成）。
 - **KOReader 原生交互插件（`koplugin/board.koplugin`）**
   - 基于 Lua 开发的 KOReader 插件，支持从 Kindle 书库通过 `KindleBoard.sh` 一键全屏进入看板，支持点按进入详情页、右上角长按退出及断网离线说明图提示。
+  - **局域网 UDP 自动发现（v1.3）**：当电脑局域网 IP 变化导致旧地址连接失败时，Kindle 自动向局域网广播 `UDP :8089` 探测包，收到宿主机应答后自动从回包来源解析新 IP、写回 `server.txt` 并无缝重连，告别反复插线同步。
 - **一键刷机部署与 IP 自动同步（`flasher/`）**
   - `flash_ui.py` + `flash_core.py`：封装 Kindle 识别、越狱材料写入、填盘防官方更新、越狱结果校验、KOReader 安装、重复入口修复及看板入口安装流程。
   - `sync-address.ps1`：自动识别宿主机有效物理网卡局域网 IP（过滤虚拟网卡），同步写入 Kindle 的 `kindleboard/server.txt`，并按当前 IP 重新渲染离线提示图。
@@ -132,7 +134,7 @@ python board.py
 
 - [x] **v1.1 统一控制面板**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
 - [x] **v1.2 内置可选 AI 语录生成与优雅降级**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，内置默认语录池及 `token` 数据源引导提示，解除对外部工具的强依赖
-- [ ] **v1.3 局域网自动发现**：增加 UDP 广播 / mDNS 自动发现机制，电脑 IP 变更后 Kindle 自动重连，告别 USB 手动同步
+- [x] **v1.3 局域网自动发现**：增加 `UDP :8089` 广播发现与应答机制，电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连，告别 USB 手动同步
 
 ---
 
