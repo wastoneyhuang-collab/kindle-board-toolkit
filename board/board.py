@@ -948,13 +948,14 @@ def render_board(cfg=None):
 
 
 def render_board_98():
-    """横版布局，用 Zpix 像素字体（Win98 味）。"""
+    """横版布局，用 Zpix 像素字体（Win98 味）；缺少 zpix.ttf 时自动回退默认字体。"""
     global FONT, FONT_B
     of, ofb = FONT, FONT_B
     zp = os.path.join(_BASE, "zpix.ttf")
-    FONT = zp
-    FONT_B = zp
-    _fonts.clear()
+    if os.path.isfile(zp):
+        FONT = zp
+        FONT_B = zp
+        _fonts.clear()
     try:
         img = render_board()
     finally:
@@ -967,11 +968,12 @@ ZPIX = os.path.join(_BASE, "zpix.ttf")
 
 
 def _zpix_ctx():
-    """临时把默认字体换成 Zpix，返回还原函数。"""
+    """临时把默认字体换成 Zpix（若存在），返回还原函数。"""
     global FONT, FONT_B
     of, ofb = FONT, FONT_B
-    FONT = FONT_B = ZPIX
-    _fonts.clear()
+    if os.path.isfile(ZPIX):
+        FONT = FONT_B = ZPIX
+        _fonts.clear()
 
     def restore():
         global FONT, FONT_B
