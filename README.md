@@ -4,6 +4,11 @@
 ![Lua](https://img.shields.io/badge/Lua-KOReader%20Plugin-2C2D72)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%2B%20Kindle%20KT4-lightgrey)
 ![License](https://img.shields.io/badge/License-MIT-green)
+![Status](https://img.shields.io/badge/v1.1--v1.3-Beta%20%E5%BE%85%E7%9C%9F%E6%9C%BA%E5%AE%9E%E6%B5%8B-orange)
+
+> **版本状态说明**：
+> - **v1.0 核心功能（已真机验证）**：Kindle KT4 (5.18.1) 越狱部署、800×600 看板服务端渲染、KOReader 插件展示与触摸详情页、`sync-address.ps1` 地址同步。
+> - **v1.1 – v1.3 迭代特性（Beta，待真机实测）**：统一桌面控制台一键同步、可选内置 AI 每日语录、Kindle 端 `UDP :8089` 自动发现与新版 `Kindle Flasher` 界面已完成本机语法/模拟测试，尚未在 Kindle 真机完整实测，请谨慎尝鲜。
 
 将闲置的 **Kindle（已验证 KT4 / J9G29R，固件 5.18.1）** 改造为桌面低功耗电子墨水屏信息看板的一站式工具集。
 
@@ -132,9 +137,9 @@ python board.py
 
 ## 后续迭代计划（Roadmap）
 
-- [x] **v1.1 统一控制面板**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
-- [x] **v1.2 内置可选 AI 语录生成与优雅降级**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，内置默认语录池及 `token` 数据源引导提示，解除对外部工具的强依赖
-- [x] **v1.3 局域网自动发现**：增加 `UDP :8089` 广播发现与应答机制，电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连，告别 USB 手动同步
+- [x] **v1.1 统一控制面板（Beta · 待真机验证）**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
+- [x] **v1.2 内置可选 AI 语录生成与优雅降级（Beta · 待真机验证）**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，内置默认语录池及 `token` 数据源引导提示，解除对外部工具的强依赖
+- [x] **v1.3 局域网自动发现（Beta · 待真机验证）**：增加 `UDP :8089` 广播发现与应答机制（PC 端应答已本机实测，Kindle 端待真机验证），电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连
 
 ---
 
