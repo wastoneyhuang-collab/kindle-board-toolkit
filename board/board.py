@@ -823,7 +823,7 @@ def _mod_clock(d, img, box, cfg):
 def _mod_weather(d, img, box, cfg):
     x, y, x1, y1 = box
     wx = weather()
-    section(d, x + 4, y + 16, "天气 · " + (cfg.get("city") or "本地"), 324, gap=0, tsize=24)
+    section(d, x + 4, y + 14, "天气 · " + (cfg.get("city") or "本地"), 324, gap=0, tsize=24)
     if not wx:
         d.text((x + 4, y + 60), "天气没取到", font=font(24), fill=GRAY)
         return
@@ -831,28 +831,32 @@ def _mod_weather(d, img, box, cfg):
     temp_txt = "--"
     if isinstance(t, (int, float)):
         temp_txt = "%.0f°" % t if abs(t - round(t)) < 0.15 else "%.1f°" % t
-    d.text((x - 2, y + 58), temp_txt, font=font(108, True), fill=BLACK)
+    d.text((x - 2, y + 50), temp_txt, font=font(108, True), fill=BLACK)
     tw = d.textlength(temp_txt, font=font(108, True))
     tx = min(x + int(tw) + 12, x1 - 110)
-    d.text((tx, y + 86), wx["type"], font=font(36, True), fill=BLACK)
+    d.text((tx, y + 76), wx["type"], font=font(36, True), fill=BLACK)
     rng = "%.0f° ~ %.0f°" % (wx["low"], wx["high"])
-    d.text((tx, y + 132), rng, font=font(24), fill=GRAY)
+    d.text((tx, y + 122), rng, font=font(24), fill=GRAY)
+    yy = y + 178
     if wx.get("rain"):
-        d.text((x + 4, y + 190), wx["rain"], font=font(24, True), fill=BLACK)
+        d.text((x + 4, yy), wx["rain"], font=font(24, True), fill=BLACK)
+        yy += 38
+    d.text((x + 4, yy), "湿度 %d%%" % wx["humidity"], font=font(24), fill=GRAY)
+    yy += 34
     try:
         sr = datetime.strptime(wx["sunrise"], "%Y-%m-%dT%H:%M")
         sn = datetime.strptime(wx["sunset"], "%Y-%m-%dT%H:%M")
-        d.text((x + 4, y + 242), "湿度 %d%%  |  日出 %s  日落 %s" % (
-            wx["humidity"], sr.strftime("%H:%M"), sn.strftime("%H:%M")),
-            font=font(12), fill=GRAY)
+        d.text((x + 4, yy), "日出 %s  日落 %s" % (sr.strftime("%H:%M"), sn.strftime("%H:%M")),
+               font=font(24), fill=GRAY)
+        yy += 34
         now2 = datetime.now()
         target, label = (sr, "日出") if now2 < sr else (sn, "日落")
         if now2 > sn:
             target, label = sr + timedelta(days=1), "日出"
-        d.text((x + 4, y + 266), "距离%s还有 %s" % (label, _fmt_hours((target - now2).total_seconds())),
-               font=font(12), fill=GRAY)
+        d.text((x + 4, yy), "距%s还有 %s" % (label, _fmt_hours((target - now2).total_seconds())),
+               font=font(24), fill=GRAY)
     except Exception:
-        d.text((x + 4, y + 242), "湿度 %d%%" % wx["humidity"], font=font(12), fill=GRAY)
+        pass
 
 
 def _mod_token(d, img, box, cfg):
@@ -869,8 +873,8 @@ def _mod_token(d, img, box, cfg):
     costs = daily_costs(j, 7)
     vals = [c for _, c in costs]
     labs = [l for l, _ in costs]
-    barh = max(44, min(96, h - 126))
-    bars(d, x + 40, y + 42, 380, barh, vals, labs)
+    barh = max(44, min(78, h - 142))
+    bars(d, x + 40, y + 52, 380, barh, vals, labs)
     bal, today = j.get("lastBalance"), j.get("todayUsage")
     su = session_usage(j)
     mins = now.hour * 60 + now.minute
@@ -878,7 +882,7 @@ def _mod_token(d, img, box, cfg):
     l1 = "今日 %s，七天 %s" % (
         "¥%.2f" % today if today is not None else "-",
         "¥%.2f" % sum(vals))
-    l1y = y + 42 + barh + 26
+    l1y = y + 52 + barh + 22
     d.text((x + 20, l1y), l1, font=font(18), fill=BLACK)
     d.text((x1 - 92, l1y - 4), "（%s）" % ("谷" if low else "峰"), font=font(22, True), fill=BLACK)
     bal_txt = "余额 %s" % ("¥%.2f" % bal if bal is not None else "-")
@@ -924,7 +928,7 @@ def _mod_note(d, img, box, cfg):
         lbl = "写于 " + note_at.strftime("%m-%d %H:%M")
         d.text((x + 22, y1 - 24), lbl, font=font(12), fill=GRAY)
     if ph is not None:
-        img.paste(ph, (x + 280, y + 18))
+        img.paste(ph, (x + 274, y + 14))
 
 
 def _mod_placeholder(d, img, box, cfg, mid=""):
@@ -1797,7 +1801,7 @@ def render_layout(cfg=None):
             # 文字区单独当详情入口，头像那一块单独做成「换一句」，
             # 两块不能重叠，不然 Kindle 点上去会被详情区先吃掉。
             regions[-1]["rect"] = _slot_to_region((bx[0], bx[1], bx[0] + 268, bx[3]))
-            photo_box = (bx[0] + 274, bx[1] + 14, bx[0] + 434, bx[1] + 174)
+            photo_box = (bx[0] + 268, bx[1], W, H)
             regions.append({"id": "avatar", "rect": _slot_to_region(photo_box),
                             "action": "refresh_note"})
     return {
