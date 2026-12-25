@@ -690,8 +690,9 @@ def bars(d, x, y, w, h, values, labels, show_values=False):
             lab = "%.0f" % v if v >= 100 else "%.1f" % v
             d.text((cx - d.textlength(lab, font=font(12)) / 2, y + h - bh - 16),
                    lab, font=font(12), fill=GRAY)
-        d.text((cx - d.textlength(labels[i], font=font(12)) / 2, y + h + 6),
-               labels[i], font=font(12), fill=GRAY)
+        lsz = 24 if len(str(labels[i])) <= 3 else 12
+        d.text((cx - d.textlength(labels[i], font=font(lsz)) / 2, y + h + 4),
+               labels[i], font=font(lsz), fill=BLACK if lsz >= 24 else GRAY)
 
 
 def lines_chart(d, x, y, w, h, series, right_labels):
@@ -874,9 +875,12 @@ def _mod_token(d, img, box, cfg):
         return
     costs = daily_costs(j, 7)
     vals = [c for _, c in costs]
-    labs = [l for l, _ in costs]
-    barh = max(48, min(88, h - 130))
-    bars(d, x + 40, y + 42, 380, barh, vals, labs, show_values=False)
+    wd_names = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+    today_d = now.date()
+    labs = [wd_names[(today_d - timedelta(days=len(costs) - 1 - idx)).weekday()]
+            for idx in range(len(costs))]
+    barh = max(48, min(74, h - 144))
+    bars(d, x + 36, y + 40, 392, barh, vals, labs, show_values=False)
     bal, today = j.get("lastBalance"), j.get("todayUsage")
     su = session_usage(j)
     mins = now.hour * 60 + now.minute
@@ -884,7 +888,7 @@ def _mod_token(d, img, box, cfg):
     l1 = "今日 %s，七天 %s" % (
         "¥%.2f" % today if today is not None else "-",
         "¥%.2f" % sum(vals))
-    l1y = y + 42 + barh + 22
+    l1y = y + 40 + barh + 34
     d.text((x + 20, l1y), l1, font=font(18), fill=BLACK)
     d.text((x1 - 92, l1y - 4), "（%s）" % ("谷" if low else "峰"), font=font(22, True), fill=BLACK)
     bal_txt = "余额 %s" % ("¥%.2f" % bal if bal is not None else "-")
