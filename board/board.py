@@ -673,23 +673,25 @@ def section(d, x, y, text, w=None, gap=32, tsize=24):
         d.line((x, y + gap, (w or W - 20), y + gap), fill=LIGHT, width=1)
 
 
-def bars(d, x, y, w, h, values, labels):
-    d.line((x, y + h, x + w, y + h), fill=LIGHT, width=1)
+def bars(d, x, y, w, h, values, labels, show_values=False):
+    d.line((x, y + h, x + w, y + h), fill=BLACK, width=2)
     n = len(values)
     if not n:
         return
     vmax = max(values + [0.001])
     slot = w / n
-    bw = slot * 0.5
+    bw = slot * 0.56
     for i, v in enumerate(values):
         cx = x + slot * i + slot / 2
-        bh = 0 if v <= 0 else max(2, int(h * v / vmax))
+        # 平方根归一化：最高柱永不溢出，同时避免单日异常高消费把平时柱子压成细条
+        bh = 0 if v <= 0 else max(3, int(h * ((v / vmax) ** 0.5)))
         d.rectangle((cx - bw / 2, y + h - bh, cx + bw / 2, y + h), fill=BLACK)
-        lab = "%.1f" % v
-        d.text((cx - d.textlength(lab, font=font(14)) / 2, y + h - bh - 17),
-               lab, font=font(14), fill=GRAY)
-        d.text((cx - d.textlength(labels[i], font=font(13)) / 2, y + h + 5),
-               labels[i], font=font(13), fill=GRAY)
+        if show_values:
+            lab = "%.0f" % v if v >= 100 else "%.1f" % v
+            d.text((cx - d.textlength(lab, font=font(12)) / 2, y + h - bh - 16),
+                   lab, font=font(12), fill=GRAY)
+        d.text((cx - d.textlength(labels[i], font=font(12)) / 2, y + h + 6),
+               labels[i], font=font(12), fill=GRAY)
 
 
 def lines_chart(d, x, y, w, h, series, right_labels):
@@ -873,8 +875,8 @@ def _mod_token(d, img, box, cfg):
     costs = daily_costs(j, 7)
     vals = [c for _, c in costs]
     labs = [l for l, _ in costs]
-    barh = max(44, min(78, h - 142))
-    bars(d, x + 40, y + 52, 380, barh, vals, labs)
+    barh = max(48, min(88, h - 130))
+    bars(d, x + 40, y + 42, 380, barh, vals, labs, show_values=False)
     bal, today = j.get("lastBalance"), j.get("todayUsage")
     su = session_usage(j)
     mins = now.hour * 60 + now.minute
@@ -882,7 +884,7 @@ def _mod_token(d, img, box, cfg):
     l1 = "今日 %s，七天 %s" % (
         "¥%.2f" % today if today is not None else "-",
         "¥%.2f" % sum(vals))
-    l1y = y + 52 + barh + 22
+    l1y = y + 42 + barh + 22
     d.text((x + 20, l1y), l1, font=font(18), fill=BLACK)
     d.text((x1 - 92, l1y - 4), "（%s）" % ("谷" if low else "峰"), font=font(22, True), fill=BLACK)
     bal_txt = "余额 %s" % ("¥%.2f" % bal if bal is not None else "-")
