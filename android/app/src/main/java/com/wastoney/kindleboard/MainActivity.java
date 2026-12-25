@@ -42,17 +42,23 @@ import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class MainActivity extends Activity {
 
@@ -182,7 +188,18 @@ public class MainActivity extends Activity {
         titleCol.addView(statusRow);
         header.addView(titleCol);
 
-        Button btnIp = makeSmallButton("连接设置", false);
+        Button btnAuto = makeSmallButton("自动连接", true);
+        btnAuto.setOnClickListener(v -> {
+            serverUrl = "";
+            connectOrDiscover();
+        });
+        header.addView(btnAuto);
+
+        Button btnIp = makeSmallButton("手动IP", false);
+        LinearLayout.LayoutParams ipLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ipLp.leftMargin = dp(6);
+        btnIp.setLayoutParams(ipLp);
         btnIp.setOnClickListener(v -> showServerDialog());
         header.addView(btnIp);
         root.addView(header);
@@ -539,19 +556,78 @@ public class MainActivity extends Activity {
                 });
                 return;
             }
-            ui.post(() -> setStatus("正在局域网自动发现电脑 (UDP :8089)…", C_AMBER));
+            ui.post(() -> setStatus("正在局域网广播发现 (UDP :8089)…", C_AMBER));
             String found = discoverUdp();
+            if (found == null) {
+                ui.post(() -> setStatus("广播未响应，正在扫描局域网 (:8088)…", C_AMBER));
+                found = scanLanHttp(8088);
+            }
             if (found != null) {
                 serverUrl = found;
                 prefs.edit().putString("server_url", serverUrl).apply();
                 ui.post(() -> {
-                    setStatus("已自动发现 · " + serverUrl.replace("http://", ""), C_GREEN);
+                    setStatus("已自动连接 · " + serverUrl.replace("http://", ""), C_GREEN);
                     loadState();
                 });
             } else {
-                ui.post(() -> setStatus("未发现电脑，请点右上角「连接设置」", C_RED));
+                ui.post(() -> setStatus("未自动发现（电脑接有线可点「手动IP」输入控制台顶部地址）", C_RED));
             }
         });
+    }
+
+    private String getPhoneLanPrefix() {
+        try {
+            for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
+                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
+                        String ip = addr.getHostAddress();
+                        if (ip != null && (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172."))) {
+                            int lastDot = ip.lastIndexOf('.');
+                            if (lastDot > 0) return ip.substring(0, lastDot + 1);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private String scanLanHttp(int port) {
+        String prefix = getPhoneLanPrefix();
+        if (prefix == null) return null;
+        ExecutorService pool = Executors.newFixedThreadPool(48);
+        AtomicReference<String> hit = new AtomicReference<>(null);
+        CountDownLatch latch = new CountDownLatch(254);
+        for (int i = 1; i <= 254; i++) {
+            final String candidate = "http://" + prefix + i + ":" + port;
+            pool.execute(() -> {
+                try {
+                    if (hit.get() != null) return;
+                    HttpURLConnection conn = (HttpURLConnection) new URL(candidate + "/api/layout.json").openConnection();
+                    conn.setConnectTimeout(450);
+                    conn.setReadTimeout(450);
+                    try {
+                        if (conn.getResponseCode() == 200) {
+                            hit.compareAndSet(null, candidate);
+                        }
+                    } finally {
+                        conn.disconnect();
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    latch.countDown();
+                }
+            });
+        }
+        try {
+            latch.await(4, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        } finally {
+            pool.shutdownNow();
+        }
+        return hit.get();
     }
 
     private boolean pingServer(String base) {
