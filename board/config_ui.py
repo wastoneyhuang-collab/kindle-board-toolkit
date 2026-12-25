@@ -181,10 +181,15 @@ class App:
         self.note_text.pack(fill="x", pady=(2, 6))
 
         note_btns = ttk.Frame(self.note_box)
-        note_btns.pack(fill="x", pady=(0, 8))
+        note_btns.pack(fill="x", pady=(0, 6))
         ttk.Button(note_btns, text="从本地语录池换一句", command=self._roll_local_note).pack(side="left", expand=True, fill="x", padx=(0, 4))
         self.btn_ai_gen = ttk.Button(note_btns, text="立即 AI 生成一句", command=self._gen_ai_note)
         self.btn_ai_gen.pack(side="left", expand=True, fill="x")
+
+        photo_btns = ttk.Frame(self.note_box)
+        photo_btns.pack(fill="x", pady=(0, 8))
+        ttk.Button(photo_btns, text="更换右下角配图", command=self._pick_custom_photo).pack(side="left", expand=True, fill="x", padx=(0, 4))
+        ttk.Button(photo_btns, text="恢复默认配图", command=self._reset_default_photo).pack(side="left", expand=True, fill="x")
 
         ttk.Separator(self.note_box, orient="horizontal").pack(fill="x", pady=4)
         self.ai_enabled_var = tk.BooleanVar(value=False)
@@ -347,6 +352,42 @@ class App:
             self.note_text.insert("1.0", pick)
             self.note_msg.configure(text="已换一句语录并写入 note.txt", foreground="#1a7f37")
             self.refresh_preview()
+
+    def _pick_custom_photo(self):
+        path = filedialog.askopenfilename(
+            title="选择右下角自定义配图（自动居中裁为正方形）",
+            filetypes=[("图片文件", "*.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            raw = Image.open(path).convert("RGBA")
+            im = Image.new("RGB", raw.size, (255, 255, 255))
+            im.paste(raw, mask=raw.split()[3])
+            w, h = im.size
+            side = min(w, h)
+            im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
+            im = im.resize((160, 160), Image.LANCZOS)
+            dst = os.path.join(APP_DIR, "photo.png")
+            im.save(dst, format="PNG", optimize=True)
+            self.note_msg.configure(text="已更换自定义配图（board/photo.png），Kindle 将自动刷新", foreground="#1a7f37")
+            self.refresh_preview()
+        except Exception as exc:  # noqa: BLE001
+            self.note_msg.configure(text="配图导入失败：%s" % exc, foreground="#b42318")
+
+    def _reset_default_photo(self):
+        removed = False
+        for name in ("photo.png", "photo.jpg", "photo.jpeg", "photo.webp"):
+            p = os.path.join(APP_DIR, name)
+            if os.path.isfile(p):
+                try:
+                    os.remove(p)
+                    removed = True
+                except OSError:
+                    pass
+        msg = "已恢复默认配图" if removed else "当前已经是默认配图"
+        self.note_msg.configure(text=msg, foreground="#1a7f37")
+        self.refresh_preview()
 
     def _gen_ai_note(self):
         self._collect_note_panel()

@@ -621,22 +621,48 @@ def weather():
         return WEATHER_CACHE["data"]
 
 
+DEFAULT_PHOTO_FILE = os.path.join(_BASE, "assets", "default-avatar.png")
+_photo_cache = {"key": None, "img": None}
+
+
+def _resolve_photo_path():
+    """优先使用用户自定义的 board/photo.*，否则回退到内置默认头像。"""
+    for name in ("photo.png", "photo.jpg", "photo.jpeg", "photo.webp"):
+        p = os.path.join(_BASE, name)
+        if os.path.isfile(p):
+            return p
+    if os.path.isfile(DEFAULT_PHOTO_FILE):
+        return DEFAULT_PHOTO_FILE
+    alt = os.path.join(_BASE, "default-avatar.png")
+    if os.path.isfile(alt):
+        return alt
+    return None
+
+
 def photo():
-    if _photo_cache["img"] is not None:
+    p = _resolve_photo_path()
+    if not p:
+        return None
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return None
+    key = (p, mt)
+    if _photo_cache.get("key") == key and _photo_cache.get("img") is not None:
         return _photo_cache["img"]
     try:
-        raw = Image.open(PHOTO_FILE).convert("RGBA").crop(PHOTO_BOX)
+        raw = Image.open(p).convert("RGBA")
         im = Image.new("RGB", raw.size, (255, 255, 255))
-        im.paste(raw, mask=raw.split()[3])  # 透明底先铺成白，别变黑
-        # 灰底刷成白，跟页面底色连成一片
-        px = im.load()
+        im.paste(raw, mask=raw.split()[3])  # 透明底铺白，避免墨水屏发黑
         w, h = im.size
-        for y in range(h):
-            for x in range(w):
-                r, g, b = px[x, y]
-                if max(r, g, b) - min(r, g, b) < 20 and (r + g + b) / 3 > 145:
-                    px[x, y] = (255, 255, 255)
-        im = im.resize((160, 160), Image.LANCZOS)
+        if w != h:
+            side = min(w, h)
+            left = (w - side) // 2
+            top = (h - side) // 2
+            im = im.crop((left, top, left + side, top + side))
+        if im.size != (160, 160):
+            im = im.resize((160, 160), Image.LANCZOS)
+        _photo_cache["key"] = key
         _photo_cache["img"] = im
         return im
     except Exception:
@@ -921,11 +947,10 @@ def _mod_note(d, img, box, cfg):
     ph = photo()
     max_w = 248 if ph is not None else 390
     note, note_at = read_note()
-    section(d, x + 22, y + 14, "每日语录", gap=0, tsize=24)
     lines = wrap_text(d, note, font(24), max_w)
-    yy = y + 54
-    shown = lines[:3]
-    if len(lines) > 3 and shown:
+    yy = y + 18
+    shown = lines[:4]
+    if len(lines) > 4 and shown:
         shown[-1] = shown[-1][:-1] + "…"
     for ln in shown:
         d.text((x + 22, yy), ln, font=font(24), fill=BLACK)
