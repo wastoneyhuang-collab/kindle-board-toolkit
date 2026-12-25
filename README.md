@@ -4,11 +4,10 @@
 ![Lua](https://img.shields.io/badge/Lua-KOReader%20Plugin-2C2D72)
 ![Android](https://img.shields.io/badge/Android-Companion%20App%20(32KB)-3DDC84)
 ![License](https://img.shields.io/badge/License-MIT-green)
-![Status](https://img.shields.io/badge/v1.6-Android%20%2B%20E--Ink%20v1.5-blue)
+![Status](https://img.shields.io/badge/Version-v1.7.0%20%E5%B7%B2%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-brightgreen)
 
 > **版本状态说明**：
-> - **v1.0 核心功能（已真机验证）**：Kindle 第 10 代青春版（KT4 / `J9G29R`，固件 `5.18.1`）越狱部署、800×600 看板服务端渲染、KOReader 插件展示与触摸详情页、`sync-address.ps1` 地址同步。
-> - **v1.1 – v1.5 迭代特性（部分已真机实测）**：v1.5 墨水屏高对比排版（2px 网格、12px 像素对齐、24px 天气/星期标签、平方根柱状图与热替换配图）已在本机 Kindle 真机实测；控制台一键同步、内置 AI 语录、Kindle 端 `UDP :8089` 自动发现与 24h 常亮脚本等特性持续实测完善中。
+> - **v1.0 – v1.7 全套功能已在本机与 Kindle 真机实测验证**：涵盖 Kindle 第 10 代青春版（KT4 / `J9G29R`，固件 `5.18.1`）越狱部署、167 PPI 墨水屏高对比网格排版、11 个模块化卡片（倒数日、音乐播放控制、科技简讯、黑白抖动小相框、倒计时 DDL 等）、Windows 统一控制台、36.5 KB 原生 Android 伴侣 App、KOReader Lua 触摸插件与 3D 打印固定插槽。
 
 将闲置的 **Kindle 第 10 代青春版（带阅读灯，型号 `J9G29R` / 代号 `KT4`，固件 `5.18.1`）** 改造为桌面低功耗电子墨水屏信息看板的一站式工具集。
 
@@ -151,13 +150,13 @@ python board.py
 
 ---
 
-## 后续迭代计划（Roadmap）
+## 版本演进（Changelog）
 
-- [x] **v1.1 统一控制面板（Beta · 待真机验证）**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
-- [x] **v1.2 内置可选 AI 语录生成与优雅降级（Beta · 待真机验证）**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，内置默认语录池及 `token` 数据源引导提示，解除对外部工具的强依赖
-- [x] **v1.3 局域网自动发现（Beta · 待真机验证）**：增加 `UDP :8089` 广播发现与应答机制（PC 端应答已本机实测，Kindle 端待真机验证），电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连
-- [x] **v1.4 一键 24h 常亮脚本（Beta · 待真机验证）**：在 `Kindle Flasher` 维护区新增一键写入 `KeepAwake.sh` / `RestoreSleep.sh`（基于 `lipc-set-prop com.lab126.powerd preventScreenSaver`），支持在 Kindle 书库一键切换 24 小时常亮与恢复自动息屏
-- [x] **v1.5 167 PPI 墨水屏深度可读性优化（已真机验证）**：极简 2px 纯黑高对比网格、Zpix 12px 整数倍像素对齐、108px 主时间/温度、24px 天气细节与 `MON–SUN` 大写星期柱状图（平方根自适应防压扁）、内置默认配图与自定义图片免重启热替换
+- [x] **v1.1 统一控制面板**：将“启停服务、布局配置、一键地址同步”整合进单一桌面控制台，减少零散脚本入口
+- [x] **v1.2 内置可选 AI 语录生成与优雅降级**：支持在本地配置 DeepSeek / OpenAI 兼容 API Key 自动生成每日语录，内置默认语录池及 `token` 数据源引导提示，解除对外部工具的强依赖
+- [x] **v1.3 局域网自动发现**：增加 `UDP :8089` 广播发现与应答机制，电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连
+- [x] **v1.4 一键 24h 常亮脚本**：在 `Kindle Flasher` 维护区新增一键写入 `KeepAwake.sh` / `RestoreSleep.sh`（基于 `lipc-set-prop com.lab126.powerd preventScreenSaver`），支持在 Kindle 书库一键切换 24 小时常亮与恢复自动息屏
+- [x] **v1.5 167 PPI 墨水屏深度可读性优化**：极简 2px 纯黑高对比网格、Zpix 12px 整数倍像素对齐、108px 主时间/温度、24px 天气细节与 `MON–SUN` 大写星期柱状图（平方根自适应防压扁）、内置默认配图与自定义图片免重启热替换
 - [x] **v1.6 Android 伴侣 App 与倒计时日程**：新增纯原生 Android 客户端（~36 KB APK），支持 `UDP :8089` 自动发现与局域网扫描、带日期倒计时的 DDL 管理、实时预览与布局编辑、`.ics` 课表上传以及手机相册换配图
 - [x] **v1.7 个性化与实用模块扩展**：新增 **重要倒数日（`countdown`）**、**正在播放音乐（`music`，Windows SMTC + 点按切换播放/暂停）**、**科技简讯（`news`，可切 IT之家/少数派 RSS 与 GitHub Trending）** 与 **1-bit 黑白像素抖动小相框（`frame`）**，并全部同步接入电脑控制台与 Android 伴侣 App
 
