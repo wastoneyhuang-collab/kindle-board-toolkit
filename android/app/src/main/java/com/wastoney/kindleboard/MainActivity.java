@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,6 +21,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -211,6 +213,26 @@ public class MainActivity extends Activity {
         nav.setBackgroundColor(C_CARD);
         nav.setPadding(dp(8), dp(8), dp(8), dp(10));
         nav.setElevation(dp(6));
+
+        // 适配 Android 15+ Edge-to-Edge：自动避让顶部状态栏与底部导航手势条
+        final int headerTopBase = dp(14);
+        final int navBottomBase = dp(10);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int topInset;
+            int bottomInset;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sb = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                topInset = sb.top;
+                bottomInset = sb.bottom;
+            } else {
+                topInset = insets.getSystemWindowInsetTop();
+                bottomInset = insets.getSystemWindowInsetBottom();
+            }
+            header.setPadding(dp(16), headerTopBase + topInset, dp(14), dp(14));
+            nav.setPadding(dp(8), dp(8), dp(8), navBottomBase + bottomInset);
+            return insets;
+        });
 
         String[] names = {"日程 DDL", "看板与课表", "语录与配图"};
         for (int i = 0; i < 3; i++) {
