@@ -39,3 +39,11 @@ jailbreak/
 Thumbs.db
 .vscode/
 .idea/
+
+# Android Gradle build artifacts
+android/.gradle/
+android/local.properties
+android/**/build/
+*.apk
+*.jks
+*.keystore

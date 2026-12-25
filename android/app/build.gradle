@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application' version '9.4.0'
+}
+
+android {
+    namespace = 'com.wastoney.kindleboard'
+    compileSdk = 37
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = 'com.wastoney.kindleboard'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.6.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+        }
+    }
+}

@@ -805,19 +805,56 @@ def load_config():
     return cfg
 
 
+def _normalize_todos(raw):
+    """兼容旧版纯字符串待办与新版带截止日期/完成状态的对象列表。"""
+    out = []
+    for item in (raw or []):
+        if isinstance(item, dict):
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            due = str(item.get("due") or "").strip()[:10]
+            done = bool(item.get("done"))
+            out.append({"title": title, "due": due, "done": done})
+        else:
+            title = str(item or "").strip()
+            if title:
+                out.append({"title": title, "due": "", "done": False})
+    return out
+
+
+def _due_badge(due_str):
+    """把 YYYY-MM-DD 转为墨水屏短倒计时标签与排序权重。"""
+    if not due_str:
+        return "", 9999
+    try:
+        due_d = datetime.strptime(due_str, "%Y-%m-%d").date()
+    except ValueError:
+        return due_str, 9998
+    diff = (due_d - datetime.now().date()).days
+    if diff < 0:
+        return "逾期", diff
+    if diff == 0:
+        return "今天", 0
+    if diff == 1:
+        return "明天", 1
+    return "D-%d" % diff, diff
+
+
 def save_board_config(patch):
-    """网页控制台 / 桌面配置程序保存：整份配置或便签、待办、股票代码。"""
+    """网页控制台 / 桌面配置程序 / Android 伴侣 App 保存配置。"""
     cfg = copy.deepcopy(load_config())
-    if any(k in patch for k in ("right", "left", "note_pool", "refresh_seconds")):
-        # 桌面配置程序推的是整份配置，别只挑便签/待办
+    if any(k in patch for k in ("right", "left", "note_pool", "refresh_seconds", "ai_note")):
         for k, v in patch.items():
             if v is not None:
-                cfg[k] = v
+                cfg[k] = _normalize_todos(v) if k == "todo" else v
     else:
+        if isinstance(patch.get("city"), str) and patch["city"].strip():
+            cfg["city"] = patch["city"].strip()
         if isinstance(patch.get("sticky"), str):
             cfg["sticky"] = patch["sticky"].strip()
         if isinstance(patch.get("todo"), list):
-            cfg["todo"] = [str(t).strip() for t in patch["todo"] if str(t).strip()]
+            cfg["todo"] = _normalize_todos(patch["todo"])
         if isinstance(patch.get("stock_codes"), list):
             cfg.setdefault("stock", {})["codes"] = [str(c).strip() for c in patch["stock_codes"] if str(c).strip()]
     tmp = CONFIG_JSON + ".tmp"
@@ -1606,15 +1643,34 @@ def _mod_nextclass(d, img, box, cfg):
 
 def _mod_todo(d, img, box, cfg):
     x, y, x1, y1 = box
-    items = [str(t) for t in (cfg.get("todo") or []) if str(t).strip()]
-    section(d, x + 20, y + 8, "日程 · 待办", gap=44, tsize=20)
+    items = _normalize_todos(cfg.get("todo"))
+    section(d, x + 22, y + 14, "日程 · 待办", gap=0, tsize=24)
     if not items:
-        d.text((x + 20, y + 58), "还没写事项，点我去设置。", font=font(19), fill=GRAY)
+        d.text((x + 22, y + 58), "暂无日程，在手机 App 添加。", font=font(24), fill=GRAY)
         return
-    for i, it in enumerate(items[:4]):
-        ry = y + 58 + i * 28
-        d.rectangle((x + 20, ry + 4, x + 34, ry + 18), outline=BLACK, width=2)
-        d.text((x + 44, ry), it[:20], font=font(19), fill=BLACK)
+    # 未完成优先，按截止日从近到远排
+    ranked = sorted(
+        items,
+        key=lambda it: (1 if it["done"] else 0, _due_badge(it["due"])[1]),
+    )
+    for i, it in enumerate(ranked[:3]):
+        ry = y + 54 + i * 40
+        cb = (x + 22, ry + 4, x + 38, ry + 20)
+        d.rectangle(cb, outline=BLACK, width=2, fill=BLACK if it["done"] else WHITE)
+        badge, _w = _due_badge(it["due"])
+        right_w = 0
+        if badge and not it["done"]:
+            bw = int(d.textlength(badge, font=font(24)))
+            bx = x1 - bw - 14
+            d.text((bx, ry), badge, font=font(24, True), fill=BLACK if _w <= 1 else GRAY)
+            right_w = bw + 26
+        max_title_w = max(120, (x1 - (x + 48)) - right_w - 8)
+        title = it["title"]
+        while len(title) > 1 and d.textlength(title, font=font(24)) > max_title_w:
+            title = title[:-1]
+        if title != it["title"]:
+            title = title[:-1] + "…"
+        d.text((x + 48, ry), title, font=font(24), fill=GRAY if it["done"] else BLACK)
 
 
 def _mod_sticky(d, img, box, cfg):
@@ -2558,9 +2614,25 @@ a.hit{position:absolute;display:block;}</style>
                 buf = io.BytesIO()
                 img.save(buf, "PNG", optimize=True)
                 self._send(buf.getvalue(), "image/png")
+        elif self.path.startswith("/api/state"):
+            cfg = load_config()
+            note_txt, note_at = read_note()
+            has_custom_photo = any(
+                os.path.isfile(os.path.join(_BASE, n))
+                for n in ("photo.png", "photo.jpg", "photo.jpeg", "photo.webp")
+            )
+            self._json({
+                "ok": True,
+                "config": cfg,
+                "todos": _normalize_todos(cfg.get("todo")),
+                "note": note_txt,
+                "note_at": note_at.strftime("%Y-%m-%d %H:%M") if note_at else "",
+                "schedule": schedule_status(),
+                "has_custom_photo": has_custom_photo,
+            })
         elif self.path.startswith("/board.png"):
             buf = io.BytesIO()
-            render_board().save(buf, "PNG", optimize=True)
+            render_board_98().save(buf, "PNG", optimize=True)
             self._send(buf.getvalue(), "image/png")
         elif self.path.startswith("/v600.png"):
             buf = io.BytesIO()
@@ -2640,6 +2712,54 @@ a.hit{position:absolute;display:block;}</style>
                 return
             stats["saved"] = os.path.basename(SCHEDULE_ICS)
             self._json(stats)
+            return
+        if path == "/api/note":
+            body = self._read_body(256 * 1024)
+            try:
+                data = json.loads((body or b"{}").decode("utf-8"))
+                txt = str(data.get("text") or "").strip()
+                if not txt:
+                    raise ValueError("语录内容不能为空")
+                with open(NOTE_FILE, "w", encoding="utf-8") as fh:
+                    fh.write(txt)
+            except Exception as exc:  # noqa: BLE001
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            self._json({"ok": True, "note": txt})
+            return
+        if path == "/api/photo":
+            body = self._read_body(10 * 1024 * 1024)
+            if not body:
+                self._json({"ok": False, "error": "未收到图片数据"}, 400)
+                return
+            try:
+                raw = Image.open(io.BytesIO(body)).convert("RGBA")
+                im = Image.new("RGB", raw.size, (255, 255, 255))
+                im.paste(raw, mask=raw.split()[3])
+                w, h = im.size
+                side = min(w, h)
+                im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
+                im = im.resize((160, 160), Image.LANCZOS)
+                dst = os.path.join(_BASE, "photo.png")
+                im.save(dst, format="PNG", optimize=True)
+                _photo_cache["key"] = None
+                _photo_cache["img"] = None
+            except Exception as exc:  # noqa: BLE001
+                self._json({"ok": False, "error": "图片处理失败: %s" % exc}, 400)
+                return
+            self._json({"ok": True})
+            return
+        if path == "/api/photo/reset":
+            for n in ("photo.png", "photo.jpg", "photo.jpeg", "photo.webp"):
+                p = os.path.join(_BASE, n)
+                if os.path.isfile(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+            _photo_cache["key"] = None
+            _photo_cache["img"] = None
+            self._json({"ok": True})
             return
         if path == "/api/config":
             body = self._read_body(1024 * 1024)

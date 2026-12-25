@@ -2,9 +2,9 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
 ![Lua](https://img.shields.io/badge/Lua-KOReader%20Plugin-2C2D72)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%2B%20Kindle%20KT4-lightgrey)
+![Android](https://img.shields.io/badge/Android-Companion%20App%20(32KB)-3DDC84)
 ![License](https://img.shields.io/badge/License-MIT-green)
-![Status](https://img.shields.io/badge/v1.1--v1.5-Beta%20%E5%BE%85%E7%9C%9F%E6%9C%BA%E5%AE%9E%E6%B5%8B-orange)
+![Status](https://img.shields.io/badge/v1.6-Android%20%2B%20E--Ink%20v1.5-blue)
 
 > **版本状态说明**：
 > - **v1.0 核心功能（已真机验证）**：Kindle 第 10 代青春版（KT4 / `J9G29R`，固件 `5.18.1`）越狱部署、800×600 看板服务端渲染、KOReader 插件展示与触摸详情页、`sync-address.ps1` 地址同步。
@@ -55,6 +55,11 @@ flowchart LR
 - **KOReader 原生交互插件（`koplugin/board.koplugin`）**
   - 基于 Lua 开发的 KOReader 插件，支持从 Kindle 书库通过 `KindleBoard.sh` 一键全屏进入看板，支持点按进入详情页、右上角长按退出及断网离线说明图提示。
   - **局域网 UDP 自动发现（v1.3）**：当电脑局域网 IP 变化导致旧地址连接失败时，Kindle 自动向局域网广播 `UDP :8089` 探测包，收到宿主机应答后自动从回包来源解析新 IP、写回 `server.txt` 并无缝重连，告别反复插线同步。
+- **Android 手机伴侣 App（`android/`，v1.6，纯原生 ~32 KB APK）**
+  - Material Design 极简风格，打开即通过 **`UDP :8089` 自动发现局域网电脑**（亦支持手动填 IP）；
+  - **日程 / DDL 管理**：系统日期选择器设定截止日期，看板自动按紧急度排序并显示 `今天 / 明天 / D-N / 逾期` 倒计时；
+  - **看板编辑与课表导入**：手机端查看 800×600 实时预览、切换右侧三格模块、改城市/便签，并支持直接选择手机里的 WakeUp `.ics` 文件上传导入课表；
+  - **语录与配图管理**：随时修改/切换每日语录、从手机相册选图一键上传更换右下角配图或恢复默认。
 - **3D 打印固定插槽（`hardware/`，SolidWorks 建模）**
   - 左右分体式两片结构（[kindle-slot-left.stl](hardware/kindle-slot-left.stl) / [kindle-slot-right.stl](hardware/kindle-slot-right.stl)，支持 GitHub 网页直接 3D 预览），右侧预留 USB 数据线插口。
   - **仅支持 Kindle 横放**，通过双面胶固定，适用于**左右两侧均有固定面**的场景（详见 [hardware/README.md](hardware/README.md)）。
@@ -153,6 +158,7 @@ python board.py
 - [x] **v1.3 局域网自动发现（Beta · 待真机验证）**：增加 `UDP :8089` 广播发现与应答机制（PC 端应答已本机实测，Kindle 端待真机验证），电脑 IP 变更后 Kindle 自动解析新地址、自愈 `server.txt` 并重连
 - [x] **v1.4 一键 24h 常亮脚本（Beta · 待真机验证）**：在 `Kindle Flasher` 维护区新增一键写入 `KeepAwake.sh` / `RestoreSleep.sh`（基于 `lipc-set-prop com.lab126.powerd preventScreenSaver`），支持在 Kindle 书库一键切换 24 小时常亮与恢复自动息屏
 - [x] **v1.5 167 PPI 墨水屏深度可读性优化（已真机验证）**：极简 2px 纯黑高对比网格、Zpix 12px 整数倍像素对齐、108px 主时间/温度、24px 天气细节与 `MON–SUN` 大写星期柱状图（平方根自适应防压扁）、内置默认配图与自定义图片免重启热替换
+- [x] **v1.6 Android 伴侣 App 与倒计时日程**：新增纯原生 Android 客户端（~32 KB APK），支持 `UDP :8089` 自动发现电脑、带日期倒计时的 DDL 管理、实时预览与布局编辑、`.ics` 课表上传以及手机相册换配图
 
 ---
 
