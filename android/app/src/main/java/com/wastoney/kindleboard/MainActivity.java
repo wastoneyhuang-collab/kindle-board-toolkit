@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_PICK_ICS = 1001;
     private static final int REQ_PICK_PHOTO = 1002;
+    private static final int REQ_PICK_FRAME = 1003;
     private static final int DISCOVERY_PORT = 8089;
     private static final String DISCOVERY_MAGIC = "KINDLEBOARD_DISCOVER";
 
@@ -78,8 +79,16 @@ public class MainActivity extends Activity {
     private static final int C_RED = Color.parseColor("#D93025");
     private static final int C_AMBER = Color.parseColor("#B06000");
 
-    private static final String[] MOD_KEYS = {"perf", "token", "nextclass", "todo", "stock", "sticky", "note"};
-    private static final String[] MOD_LABELS = {"性能监控", "API / Token 用量", "课程显示", "日程 · 待办", "股票行情", "便签", "每日语录"};
+    private static final String[] MOD_KEYS = {
+            "perf", "token", "nextclass", "todo", "stock", "sticky", "note",
+            "countdown", "music", "news", "frame"
+    };
+    private static final String[] MOD_LABELS = {
+            "性能监控", "API / Token 用量", "课程显示", "日程 · 待办", "股票行情", "便签", "每日语录",
+            "重要倒数日", "正在播放", "科技简讯", "墨水屏小相框"
+    };
+    private static final String[] NEWS_KEYS = {"tech", "github"};
+    private static final String[] NEWS_LABELS = {"中文科技 RSS（IT之家 / 少数派）", "GitHub Trending 开源热榜"};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -108,11 +117,16 @@ public class MainActivity extends Activity {
     private EditText cityEdit;
     private Spinner[] slotSpinners = new Spinner[3];
     private EditText stickyEdit;
+    private EditText countdownTitleEdit;
+    private TextView countdownDateText;
+    private String countdownDateVal = "2027-01-15";
+    private Spinner newsSourceSpinner;
     private TextView scheduleStatusText;
 
     // Tab 3: Note & Photo
     private EditText noteEdit;
     private TextView photoStatusText;
+    private TextView frameStatusText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -446,10 +460,82 @@ public class MainActivity extends Activity {
         stickyEdit.setLayoutParams(slp);
         layoutCard.addView(stickyEdit);
 
-        Button btnSaveLayout = makePrimaryButton("保存布局并同步 Kindle");
+        Button btnSaveLayout = makePrimaryButton("保存布局与模块设置");
         btnSaveLayout.setOnClickListener(v -> saveBoardLayout());
         layoutCard.addView(btnSaveLayout);
         wrap.addView(layoutCard);
+
+        // v1.7 Extra Modules Card (Countdown / News / Music quick toggle)
+        LinearLayout extraCard = makeCard("个性模块设置（倒数日 / 简讯 / 音乐）");
+        TextView cdLbl = new TextView(this);
+        cdLbl.setText("重要倒数日标题");
+        cdLbl.setTextSize(13);
+        cdLbl.setTextColor(C_MUTED);
+        extraCard.addView(cdLbl);
+        countdownTitleEdit = makeEdit("例如：寒假放假 / 模电期末考", 1);
+        LinearLayout.LayoutParams cdlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cdlp.topMargin = dp(4);
+        cdlp.bottomMargin = dp(8);
+        countdownTitleEdit.setLayoutParams(cdlp);
+        extraCard.addView(countdownTitleEdit);
+
+        LinearLayout cdRow = new LinearLayout(this);
+        cdRow.setOrientation(LinearLayout.HORIZONTAL);
+        cdRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams cdrlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cdrlp.bottomMargin = dp(10);
+        cdRow.setLayoutParams(cdrlp);
+
+        countdownDateText = new TextView(this);
+        countdownDateText.setText("目标日期：" + countdownDateVal);
+        countdownDateText.setTextSize(13);
+        countdownDateText.setTextColor(C_TEXT);
+        countdownDateText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cdRow.addView(countdownDateText);
+
+        Button btnPickCd = makeSmallButton("选日期", false);
+        btnPickCd.setOnClickListener(v -> {
+            Calendar c = Calendar.getInstance();
+            new DatePickerDialog(this, (view, y, m, day) -> {
+                countdownDateVal = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, day);
+                countdownDateText.setText("目标日期：" + countdownDateVal);
+            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+        });
+        cdRow.addView(btnPickCd);
+        extraCard.addView(cdRow);
+
+        TextView newsLbl = new TextView(this);
+        newsLbl.setText("科技简讯数据源");
+        newsLbl.setTextSize(13);
+        newsLbl.setTextColor(C_MUTED);
+        extraCard.addView(newsLbl);
+        newsSourceSpinner = new Spinner(this);
+        newsSourceSpinner.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, NEWS_LABELS));
+        LinearLayout.LayoutParams nslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nslp.bottomMargin = dp(10);
+        newsSourceSpinner.setLayoutParams(nslp);
+        extraCard.addView(newsSourceSpinner);
+
+        LinearLayout extraBtns = new LinearLayout(this);
+        extraBtns.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnSaveExtra = makePrimaryButton("保存个性设置");
+        btnSaveExtra.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        btnSaveExtra.setOnClickListener(v -> saveBoardLayout());
+        extraBtns.addView(btnSaveExtra);
+
+        Button btnMedia = makeSmallButton("音乐 播放/暂停", false);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        mlp.leftMargin = dp(8);
+        btnMedia.setLayoutParams(mlp);
+        btnMedia.setOnClickListener(v -> toggleMediaRemote());
+        extraBtns.addView(btnMedia);
+        extraCard.addView(extraBtns);
+        wrap.addView(extraCard);
 
         // Schedule (.ics) Import Card
         LinearLayout icsCard = makeCard("课表导入（WakeUp / .ics 日历）");
@@ -526,6 +612,35 @@ public class MainActivity extends Activity {
         prow.addView(btnReset);
         photoCard.addView(prow);
         wrap.addView(photoCard);
+
+        // v1.7 E-Ink Dithered Photo Frame Card
+        LinearLayout frameCard = makeCard("墨水屏小相框（黑白像素抖动摆件）");
+        frameStatusText = new TextView(this);
+        frameStatusText.setText("当前使用：默认相框图");
+        frameStatusText.setTextSize(13);
+        frameStatusText.setTextColor(C_MUTED);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        flp.bottomMargin = dp(12);
+        frameStatusText.setLayoutParams(flp);
+        frameCard.addView(frameStatusText);
+
+        LinearLayout frow = new LinearLayout(this);
+        frow.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnPickFrame = makePrimaryButton("上传相框照片");
+        btnPickFrame.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        btnPickFrame.setOnClickListener(v -> pickFile(REQ_PICK_FRAME, "image/*"));
+        frow.addView(btnPickFrame);
+
+        Button btnResetFrame = makeSmallButton("恢复默认", false);
+        LinearLayout.LayoutParams rflp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        rflp.leftMargin = dp(8);
+        btnResetFrame.setLayoutParams(rflp);
+        btnResetFrame.setOnClickListener(v -> resetFrame());
+        frow.addView(btnResetFrame);
+        frameCard.addView(frow);
+        wrap.addView(frameCard);
         return wrap;
     }
 
@@ -773,6 +888,7 @@ public class MainActivity extends Activity {
                 String note = st.optString("note", "");
                 JSONObject sched = st.optJSONObject("schedule");
                 boolean hasCustom = st.optBoolean("has_custom_photo", false);
+                boolean hasFrame = st.optBoolean("has_custom_frame", false);
 
                 ui.post(() -> {
                     todos.clear();
@@ -781,6 +897,7 @@ public class MainActivity extends Activity {
                     populateBoardForm(cfg, sched);
                     noteEdit.setText(note);
                     photoStatusText.setText(hasCustom ? "当前使用：自定义配图（photo.png）" : "当前使用：内置默认配图");
+                    frameStatusText.setText(hasFrame ? "当前使用：自定义相框照片（frame.png）" : "当前使用：默认相框图");
                     if (activeTab == 1) loadPreviewImage();
                 });
             } catch (Exception e) {
@@ -809,6 +926,15 @@ public class MainActivity extends Activity {
                 }
                 slotSpinners[i].setSelection(idx);
             }
+            JSONObject cd = cfg.optJSONObject("countdown");
+            if (cd != null) {
+                countdownTitleEdit.setText(cd.optString("title", "寒假放假"));
+                countdownDateVal = cd.optString("date", "2027-01-15");
+                countdownDateText.setText("目标日期：" + countdownDateVal);
+            }
+            JSONObject nw = cfg.optJSONObject("news");
+            String nsrc = nw != null ? nw.optString("source", "tech") : "tech";
+            newsSourceSpinner.setSelection("github".equals(nsrc) ? 1 : 0);
         }
         if (sched != null && sched.optBoolean("exists")) {
             int ev = sched.optInt("events", 0);
@@ -1017,6 +1143,13 @@ public class MainActivity extends Activity {
                     right.put(slot);
                 }
                 cfg.put("right", right);
+                JSONObject cd = new JSONObject();
+                cd.put("title", countdownTitleEdit.getText().toString().trim());
+                cd.put("date", countdownDateVal);
+                cfg.put("countdown", cd);
+                JSONObject nw = new JSONObject();
+                nw.put("source", NEWS_KEYS[newsSourceSpinner.getSelectedItemPosition()]);
+                cfg.put("news", nw);
                 httpPost("/api/config", cfg.toString().getBytes(StandardCharsets.UTF_8), "application/json");
                 currentConfig = cfg;
                 ui.post(() -> {
@@ -1096,6 +1229,34 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void resetFrame() {
+        io.execute(() -> {
+            try {
+                httpPost("/api/frame/reset", "{}".getBytes(StandardCharsets.UTF_8), "application/json");
+                ui.post(() -> {
+                    frameStatusText.setText("当前使用：默认相框图");
+                    toast("已恢复默认相框图");
+                });
+            } catch (Exception e) {
+                ui.post(() -> toast("恢复失败：" + e.getMessage()));
+            }
+        });
+    }
+
+    private void toggleMediaRemote() {
+        io.execute(() -> {
+            try {
+                httpGet("/api/media/toggle");
+                ui.post(() -> {
+                    toast("已切换电脑媒体 播放/暂停");
+                    loadPreviewImage();
+                });
+            } catch (Exception e) {
+                ui.post(() -> toast("切换失败：" + e.getMessage()));
+            }
+        });
+    }
+
     private void pickFile(int reqCode, String mime) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1112,6 +1273,8 @@ public class MainActivity extends Activity {
             uploadUri(uri, "/api/upload/ics", "text/calendar; charset=utf-8", "课表导入成功！");
         } else if (requestCode == REQ_PICK_PHOTO) {
             uploadUri(uri, "/api/photo", "application/octet-stream", "自定义配图已更新！");
+        } else if (requestCode == REQ_PICK_FRAME) {
+            uploadUri(uri, "/api/frame", "application/octet-stream", "墨水屏相框照片已更新！");
         }
     }
 

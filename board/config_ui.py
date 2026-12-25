@@ -61,9 +61,14 @@ MODULE_LABELS = {
     "todo": "待办",
     "sticky": "便签",
     "note": "每日语录",
+    "countdown": "重要倒数日",
+    "music": "正在播放",
+    "news": "科技简讯",
+    "frame": "墨水屏小相框",
 }
 # 时钟、天气固定在左边，日历点时钟进去看，右边只放内容模块
-RIGHT_CHOICES = ["token", "perf", "stock", "nextclass", "todo", "sticky", "note"]
+RIGHT_CHOICES = ["token", "perf", "stock", "nextclass", "todo", "sticky", "note",
+                 "countdown", "music", "news", "frame"]
 
 SLOT_KEYS = ["r1", "r2", "r3"]
 SLOT_TITLES = ["右上格", "右中格", "右下格"]
@@ -473,6 +478,24 @@ class App:
             self._load_note_panel()
             self.note_box.pack(fill="both", expand=True, pady=4)
             self.slot_hint.configure(text="%s：每日语录（支持手动 / 本地池 / AI 生成）" % SLOT_TITLES[idx])
+        elif mod == "countdown":
+            cd = self.cfg.get("countdown") if isinstance(self.cfg.get("countdown"), dict) else {}
+            self.editor_text.insert("1.0", "%s\n%s" % (cd.get("title") or "寒假放假", cd.get("date") or "2027-01-15"))
+            self.text_box.pack(fill="both", expand=True)
+            self.slot_hint.configure(text="%s：重要倒数日（第1行写标题，第2行写 YYYY-MM-DD）" % SLOT_TITLES[idx])
+        elif mod == "news":
+            nc = self.cfg.get("news") if isinstance(self.cfg.get("news"), dict) else {}
+            self.editor_text.insert("1.0", nc.get("source") or "tech")
+            self.text_box.pack(fill="both", expand=True)
+            self.slot_hint.configure(text="%s：科技简讯（填 tech 为 IT之家/少数派 RSS，填 github 为 GitHub Trending）" % SLOT_TITLES[idx])
+        elif mod == "music":
+            self.empty_hint.configure(text="「正在播放」自动读取 Windows 当前媒体播放状态（网易云/QQ音乐/Spotify/浏览器）。\n\n在 Kindle 上点按此区域可直接切换 播放 / 暂停。")
+            self.empty_hint.pack(fill="both", expand=True, pady=16)
+            self.slot_hint.configure(text="%s：正在播放（点击切换播放/暂停）" % SLOT_TITLES[idx])
+        elif mod == "frame":
+            self.empty_hint.configure(text="「墨水屏小相框」自动对图片做 Floyd-Steinberg 1-bit 黑白像素抖动。\n\n可在手机 App「语录与配图」页上传相框照片，或将图片命名为 frame.png 放入核心目录。")
+            self.empty_hint.pack(fill="both", expand=True, pady=16)
+            self.slot_hint.configure(text="%s：墨水屏小相框" % SLOT_TITLES[idx])
         elif mod == "token":
             has_usage = os.path.isfile(board.USAGE_JSON)
             state_line = "状态：已检测到 usage.json，数据可正常显示。" if has_usage else "状态：未检测到 usage.json（看板上会显示提示文案）。"
@@ -534,6 +557,15 @@ class App:
             self.cfg["todo"] = [t.strip() for t in text.split("\n") if t.strip()]
         elif mod == "sticky":
             self.cfg["sticky"] = text.strip()
+        elif mod == "countdown":
+            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+            self.cfg["countdown"] = {
+                "title": lines[0] if len(lines) >= 1 else "目标倒数",
+                "date": lines[1] if len(lines) >= 2 else "",
+            }
+        elif mod == "news":
+            src = text.strip().lower()
+            self.cfg["news"] = {"source": "github" if src == "github" else "tech"}
         elif mod == "note":
             self._collect_note_panel()
 

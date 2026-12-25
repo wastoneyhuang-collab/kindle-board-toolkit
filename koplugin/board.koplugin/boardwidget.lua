@@ -243,6 +243,9 @@ function BoardWidget:_registerZones()
                 handler = function(ges)
                     if raction == "refresh_note" then
                         self:_refreshNote()
+                    elseif raction == "media_toggle" then
+                        self:_request(self.server .. "/api/media/toggle")
+                        self:_showHome(true)
                     else
                         self:onRegionTap(rid)
                     end

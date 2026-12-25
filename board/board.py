@@ -758,6 +758,8 @@ DEFAULT_CONFIG = {
     "stock": {"codes": ["sh000001", "sz399001", "sh600519", "sz000858"]},
     "todo": ["给 Kindle 充满电", "看一眼明天的课"],
     "sticky": "别熬夜，屏幕暗一点，眼睛要紧。",
+    "countdown": {"title": "寒假放假", "date": "2027-01-15"},
+    "news": {"source": "tech"},
     "ai_note": {
         "enabled": False,
         "api_base": "https://api.deepseek.com/v1",
@@ -770,7 +772,8 @@ DEFAULT_CONFIG = {
 _config_cache = {"mtime": None, "cfg": None}
 
 # 右边三格只放内容模块；时钟、天气固定在左边，日历从时钟点进去看
-RIGHT_ALLOWED = {"token", "perf", "stock", "nextclass", "todo", "sticky", "note"}
+RIGHT_ALLOWED = {"token", "perf", "stock", "nextclass", "todo", "sticky", "note",
+                 "countdown", "music", "news", "frame"}
 
 
 def load_config():
@@ -844,7 +847,7 @@ def _due_badge(due_str):
 def save_board_config(patch):
     """网页控制台 / 桌面配置程序 / Android 伴侣 App 保存配置。"""
     cfg = copy.deepcopy(load_config())
-    if any(k in patch for k in ("right", "left", "note_pool", "refresh_seconds", "ai_note")):
+    if any(k in patch for k in ("right", "left", "note_pool", "refresh_seconds", "ai_note", "countdown", "news")):
         for k, v in patch.items():
             if v is not None:
                 cfg[k] = _normalize_todos(v) if k == "todo" else v
@@ -1686,6 +1689,269 @@ def _mod_sticky(d, img, box, cfg):
         yy += 26
 
 
+# ---------- v1.7 新增个性模块：倒数日 / 正在播放 / 科技简讯 / 墨水屏相框 ----------
+_media_cache = {"at": 0.0, "data": None}
+_news_cache = {}
+_frame_cache = {"key": None, "img": None}
+
+
+def _mod_countdown(d, img, box, cfg):
+    x, y, x1, y1 = box
+    cd = cfg.get("countdown") if isinstance(cfg.get("countdown"), dict) else {}
+    title = str(cd.get("title") or "目标倒数").strip()
+    date_s = str(cd.get("date") or "").strip()
+    section(d, x + 22, y + 14, "倒数日 · " + title[:12], gap=0, tsize=24)
+    if not date_s:
+        d.text((x + 22, y + 66), "未设置目标日期", font=font(24), fill=GRAY)
+        return
+    try:
+        target = datetime.strptime(date_s[:10], "%Y-%m-%d").date()
+        diff = (target - datetime.now().date()).days
+    except ValueError:
+        d.text((x + 22, y + 66), "日期格式应为 YYYY-MM-DD", font=font(24), fill=GRAY)
+        return
+    big = "TODAY" if diff == 0 else ("D-%d" % diff if diff > 0 else "+%dd" % (-diff))
+    d.text((x + 22, y + 52), big, font=font(72, True), fill=BLACK)
+    bw = int(d.textlength(big, font=font(72, True)))
+    sub_x = min(x + 22 + bw + 18, x1 - 160)
+    d.text((sub_x, y + 72), date_s[:10], font=font(24), fill=GRAY)
+    hint = "就是今天！" if diff == 0 else ("还有 %d 天" % diff if diff > 0 else "已过去 %d 天" % (-diff))
+    d.text((sub_x, y + 104), hint, font=font(24), fill=BLACK)
+
+
+def get_media_info(force=False):
+    now = time.time()
+    if not force and _media_cache["data"] is not None and (now - _media_cache["at"]) < 6.0:
+        return _media_cache["data"]
+    info = {"title": "", "artist": "", "status": "Stopped"}
+    if os.name == "nt":
+        import subprocess
+        ps = (
+            "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+            "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0];"
+            "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime];"
+            "$op = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync();"
+            "$t = $asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]).Invoke($null, @($op));"
+            "$t.Wait(1500) | Out-Null;"
+            "$s = $t.Result.GetCurrentSession();"
+            "if ($s) {"
+            "  $pb = $s.GetPlaybackInfo().PlaybackStatus.ToString();"
+            "  $op2 = $s.TryGetMediaPropertiesAsync();"
+            "  $t2 = $asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]).Invoke($null, @($op2));"
+            "  $t2.Wait(1500) | Out-Null;"
+            "  @{title=$t2.Result.Title;artist=$t2.Result.Artist;status=$pb} | ConvertTo-Json -Compress"
+            "}"
+        )
+        try:
+            r = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps],
+                capture_output=True, text=True, timeout=4,
+                creationflags=0x08000000, encoding="utf-8", errors="replace",
+            )
+            out = (r.stdout or "").strip()
+            if out.startswith("{"):
+                parsed = json.loads(out)
+                info["title"] = str(parsed.get("title") or "").strip()
+                info["artist"] = str(parsed.get("artist") or "").strip()
+                info["status"] = str(parsed.get("status") or "Stopped").strip()
+        except Exception:
+            pass
+    _media_cache["at"] = now
+    _media_cache["data"] = info
+    return info
+
+
+def toggle_media_play_pause():
+    if os.name == "nt":
+        try:
+            import ctypes
+            VK_MEDIA_PLAY_PAUSE = 0xB3
+            ctypes.windll.user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0, 0)
+            ctypes.windll.user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 2, 0)
+            _media_cache["at"] = 0.0
+            return True
+        except Exception:
+            return False
+    return False
+
+
+def _mod_music(d, img, box, cfg):
+    x, y, x1, y1 = box
+    m = get_media_info()
+    st = m.get("status") or "Stopped"
+    title = m.get("title") or ""
+    artist = m.get("artist") or ""
+    badge = "PLAYING" if st == "Playing" else ("PAUSED" if st == "Paused" else "IDLE")
+    section(d, x + 22, y + 14, "正在播放 · " + badge, gap=0, tsize=24)
+
+    # 复古像素唱片图标
+    cx, cy, r_out, r_in = x + 52, y + 96, 28, 8
+    d.ellipse((cx - r_out, cy - r_out, cx + r_out, cy + r_out), outline=BLACK, width=3,
+              fill=BLACK if st == "Playing" else WHITE)
+    d.ellipse((cx - r_in, cy - r_in, cx + r_in, cy + r_in), outline=BLACK, width=2, fill=WHITE)
+
+    tx = x + 96
+    max_w = max(140, x1 - tx - 14)
+    if not title:
+        d.text((tx, y + 72), "当前无播放", font=font(24), fill=GRAY)
+        d.text((tx, y + 108), "点击可触发媒体播放键", font=font(12), fill=GRAY)
+        return
+    t_show = title
+    while len(t_show) > 1 and d.textlength(t_show, font=font(24)) > max_w:
+        t_show = t_show[:-1]
+    if t_show != title:
+        t_show = t_show[:-1] + "…"
+    d.text((tx, y + 62), t_show, font=font(24, True), fill=BLACK)
+    if artist:
+        a_show = artist
+        while len(a_show) > 1 and d.textlength(a_show, font=font(24)) > max_w:
+            a_show = a_show[:-1]
+        if a_show != artist:
+            a_show = a_show[:-1] + "…"
+        d.text((tx, y + 98), a_show, font=font(24), fill=GRAY)
+    d.text((tx, y1 - 24), "点击切换 播放 / 暂停", font=font(12), fill=GRAY)
+
+
+def fetch_news(source="tech"):
+    import re
+    import xml.etree.ElementTree as ET
+    src = "github" if source == "github" else "tech"
+    now = time.time()
+    cached = _news_cache.get(src)
+    if cached and (now - cached["at"]) < 1800 and cached["items"]:
+        return cached["items"]
+    items = []
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    if src == "github":
+        try:
+            req = urllib.request.Request("https://github.com/trending?since=daily", headers=headers)
+            html = urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "replace")
+            repos = re.findall(r'<h2[^>]*class="h3 lh-condensed"[^>]*>.*?href="/([^"]+)"', html, re.S)
+            for rp in repos[:8]:
+                items.append({"title": rp.strip(), "source": "GitHub"})
+        except Exception:
+            pass
+    else:
+        for url, label in (("https://www.ithome.com/rss/", "IT之家"), ("https://sspai.com/feed", "少数派")):
+            try:
+                req = urllib.request.Request(url, headers=headers)
+                raw = urllib.request.urlopen(req, timeout=6).read()
+                root = ET.fromstring(raw)
+                for el in root.findall(".//item/title")[:8]:
+                    if el.text and el.text.strip():
+                        items.append({"title": el.text.strip(), "source": label})
+                if items:
+                    break
+            except Exception:
+                continue
+    if items:
+        _news_cache[src] = {"at": now, "items": items}
+    return items or (cached["items"] if cached else [])
+
+
+def _mod_news(d, img, box, cfg):
+    x, y, x1, y1 = box
+    ncfg = cfg.get("news") if isinstance(cfg.get("news"), dict) else {}
+    src = ncfg.get("source") or "tech"
+    items = fetch_news(src)
+    head = "GitHub Trending" if src == "github" else "科技简讯 · IT之家"
+    section(d, x + 22, y + 14, head, gap=0, tsize=24)
+    if not items:
+        d.text((x + 22, y + 60), "暂未获取到资讯", font=font(24), fill=GRAY)
+        return
+    max_w = max(160, x1 - x - 44)
+    for i, it in enumerate(items[:3]):
+        ry = y + 52 + i * 38
+        t = "%d. %s" % (i + 1, it["title"])
+        while len(t) > 3 and d.textlength(t, font=font(24)) > max_w:
+            t = t[:-1]
+        if t != "%d. %s" % (i + 1, it["title"]):
+            t = t[:-1] + "…"
+        d.text((x + 22, ry), t, font=font(24), fill=BLACK)
+
+
+def render_detail_news():
+    cfg = load_config()
+    ncfg = cfg.get("news") if isinstance(cfg.get("news"), dict) else {}
+    src = ncfg.get("source") or "tech"
+    items = fetch_news(src)
+    img = Image.new("RGB", (W, H), WHITE)
+    d = ImageDraw.Draw(img)
+    title = "GitHub Trending" if src == "github" else "科技简讯"
+    _detail_frame(d, title, datetime.now().strftime("%Y-%m-%d %H:%M"))
+    if not items:
+        d.text((40, 120), "暂未获取到资讯，请检查网络连接。", font=font(24), fill=GRAY)
+        return img
+    yy = 92
+    for i, it in enumerate(items[:6]):
+        lines = wrap_text(d, "%d. %s" % (i + 1, it["title"]), font(24), W - 80)[:2]
+        for ln in lines:
+            d.text((40, yy), ln, font=font(24), fill=BLACK)
+            yy += 30
+        yy += 16
+        if yy > H - 60:
+            break
+    return img
+
+
+def _resolve_frame_path():
+    for name in ("frame.png", "frame.jpg", "frame.jpeg", "frame.webp"):
+        p = os.path.join(_BASE, name)
+        if os.path.isfile(p):
+            return p
+    return _resolve_photo_path()
+
+
+def _load_frame_image(tw, th):
+    p = _resolve_frame_path()
+    if not p:
+        return None
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return None
+    key = (p, mt, tw, th)
+    if _frame_cache.get("key") == key and _frame_cache.get("img") is not None:
+        return _frame_cache["img"]
+    try:
+        raw = Image.open(p).convert("RGBA")
+        bg = Image.new("RGB", raw.size, (255, 255, 255))
+        bg.paste(raw, mask=raw.split()[3])
+        w, h = bg.size
+        target_ratio = tw / float(th)
+        cur_ratio = w / float(h)
+        if cur_ratio > target_ratio:
+            nw = int(h * target_ratio)
+            left = (w - nw) // 2
+            bg = bg.crop((left, 0, left + nw, h))
+        else:
+            nh = int(w / target_ratio)
+            top = (h - nh) // 2
+            bg = bg.crop((0, top, w, top + nh))
+        bg = bg.resize((tw, th), Image.LANCZOS)
+        # Floyd-Steinberg 1-bit 黑白抖动，专为电子墨水屏优化质感
+        dithered = bg.convert("1", dither=Image.Dither.FLOYDSTEINBERG).convert("RGB")
+        _frame_cache["key"] = key
+        _frame_cache["img"] = dithered
+        return dithered
+    except Exception:
+        return None
+
+
+def _mod_frame(d, img, box, cfg):
+    x, y, x1, y1 = box
+    pad_x, pad_y = 22, 14
+    fw = max(100, (x1 - x) - pad_x - 10)
+    fh = max(80, (y1 - y) - pad_y * 2)
+    pic = _load_frame_image(fw, fh)
+    if pic is None:
+        section(d, x + 22, y + 14, "电子墨水屏相框", gap=0, tsize=24)
+        d.text((x + 22, y + 60), "在手机 App 上传照片即可显示", font=font(24), fill=GRAY)
+        return
+    img.paste(pic, (x + pad_x, y + pad_y))
+    d.rectangle((x + pad_x, y + pad_y, x + pad_x + fw - 1, y + pad_y + fh - 1), outline=BLACK, width=2)
+
+
 def render_detail_calendar():
     now = datetime.now()
     img = Image.new("RGB", (W, H), WHITE)
@@ -1883,6 +2149,8 @@ def render_layout(cfg=None):
         regions.append({"id": s["id"], "rect": _slot_to_region(s["box"])})
         if (DETAIL_RENDER.get(s["detail"]) or DETAIL_RENDER.get(s["module"])) is not None:
             details[s["id"]] = "/d/%s.png" % s["id"]
+        if s["module"] == "music":
+            regions[-1]["action"] = "media_toggle"
         if s["module"] == "note":
             bx = s["box"]
             # 文字区单独当详情入口，头像那一块单独做成「换一句」，
@@ -2614,12 +2882,19 @@ a.hit{position:absolute;display:block;}</style>
                 buf = io.BytesIO()
                 img.save(buf, "PNG", optimize=True)
                 self._send(buf.getvalue(), "image/png")
+        elif self.path.startswith("/api/media/toggle"):
+            ok = toggle_media_play_pause()
+            self._json({"ok": ok, "media": get_media_info(force=True)})
         elif self.path.startswith("/api/state"):
             cfg = load_config()
             note_txt, note_at = read_note()
             has_custom_photo = any(
                 os.path.isfile(os.path.join(_BASE, n))
                 for n in ("photo.png", "photo.jpg", "photo.jpeg", "photo.webp")
+            )
+            has_custom_frame = any(
+                os.path.isfile(os.path.join(_BASE, n))
+                for n in ("frame.png", "frame.jpg", "frame.jpeg", "frame.webp")
             )
             self._json({
                 "ok": True,
@@ -2629,6 +2904,7 @@ a.hit{position:absolute;display:block;}</style>
                 "note_at": note_at.strftime("%Y-%m-%d %H:%M") if note_at else "",
                 "schedule": schedule_status(),
                 "has_custom_photo": has_custom_photo,
+                "has_custom_frame": has_custom_frame,
             })
         elif self.path.startswith("/board.png"):
             buf = io.BytesIO()
@@ -2761,6 +3037,35 @@ a.hit{position:absolute;display:block;}</style>
             _photo_cache["img"] = None
             self._json({"ok": True})
             return
+        if path == "/api/frame":
+            body = self._read_body(10 * 1024 * 1024)
+            if not body:
+                self._json({"ok": False, "error": "未收到相框图片"}, 400)
+                return
+            try:
+                raw = Image.open(io.BytesIO(body)).convert("RGBA")
+                im = Image.new("RGB", raw.size, (255, 255, 255))
+                im.paste(raw, mask=raw.split()[3])
+                im.save(os.path.join(_BASE, "frame.png"), format="PNG", optimize=True)
+                _frame_cache["key"] = None
+                _frame_cache["img"] = None
+            except Exception as exc:  # noqa: BLE001
+                self._json({"ok": False, "error": "相框图片处理失败: %s" % exc}, 400)
+                return
+            self._json({"ok": True})
+            return
+        if path == "/api/frame/reset":
+            for n in ("frame.png", "frame.jpg", "frame.jpeg", "frame.webp"):
+                p = os.path.join(_BASE, n)
+                if os.path.isfile(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+            _frame_cache["key"] = None
+            _frame_cache["img"] = None
+            self._json({"ok": True})
+            return
         if path == "/api/config":
             body = self._read_body(1024 * 1024)
             try:
@@ -2789,6 +3094,10 @@ MODULES.update({
     "nextclass": {"name": "课程显示", "draw": _mod_nextclass},
     "todo": {"name": "日程", "draw": _mod_todo},
     "sticky": {"name": "便利贴", "draw": _mod_sticky},
+    "countdown": {"name": "倒数日", "draw": _mod_countdown},
+    "music": {"name": "正在播放", "draw": _mod_music},
+    "news": {"name": "科技简讯", "draw": _mod_news},
+    "frame": {"name": "小相框", "draw": _mod_frame},
 })
 
 DETAIL_RENDER.update({
@@ -2802,6 +3111,7 @@ DETAIL_RENDER.update({
     "nextclass": render_detail_nextclass,
     "todo": render_detail_todo,
     "sticky": render_detail_sticky,
+    "news": render_detail_news,
 })
 
 
