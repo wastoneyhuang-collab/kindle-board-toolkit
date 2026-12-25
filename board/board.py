@@ -46,8 +46,8 @@ FONT_B = _font_path(True)
 
 W, H = 800, 600
 BLACK = (0, 0, 0)
-GRAY = (110, 110, 110)
-LIGHT = (185, 185, 185)
+GRAY = (64, 64, 64)
+LIGHT = (148, 148, 148)
 WHITE = (255, 255, 255)
 
 DEFAULT_NOTE = "保持专注，按自己的节奏前进。"
@@ -58,10 +58,21 @@ _fonts = {}
 _photo_cache = {"img": None}
 
 
+def _snap_zpix_size(size, path):
+    """Zpix 点阵字体对齐 12px 整数倍，避免 167 PPI 墨水屏下非整数缩放发糊。"""
+    if "zpix" not in os.path.basename(path).lower():
+        return size
+    if size <= 16:
+        return 12
+    return max(12, int(round(size / 12.0)) * 12)
+
+
 def font(size, bold=False):
-    key = (size, bold)
+    path = FONT_B if bold else FONT
+    eff = _snap_zpix_size(size, path)
+    key = (eff, bold, path)
     if key not in _fonts:
-        _fonts[key] = ImageFont.truetype(FONT_B if bold else FONT, size)
+        _fonts[key] = ImageFont.truetype(path, eff)
     return _fonts[key]
 
 
@@ -656,9 +667,10 @@ def wrap_text(d, text, fnt, maxw):
 
 
 # ---------- 组件 ----------
-def section(d, x, y, text, w=None, gap=32, tsize=20):
+def section(d, x, y, text, w=None, gap=32, tsize=24):
     d.text((x, y), text, font=font(tsize, True), fill=BLACK)
-    d.line((x, y + gap, (w or W - 20), y + gap), fill=LIGHT, width=1)
+    if gap and gap > 0:
+        d.line((x, y + gap, (w or W - 20), y + gap), fill=LIGHT, width=1)
 
 
 def bars(d, x, y, w, h, values, labels):
@@ -803,43 +815,44 @@ def _slot_to_region(box):
 def _mod_clock(d, img, box, cfg):
     x, y, x1, y1 = box
     now = datetime.now()
-    d.text((x, y), now.strftime("%H:%M"), font=font(120, True), fill=BLACK)
-    d.text((x + 8, y + 166), now.strftime("%Y-%m-%d"), font=font(30), fill=GRAY)
-    d.text((x + 8, y + 204), "星期" + "一二三四五六日"[now.weekday()], font=font(30), fill=GRAY)
-    d.line((x + 4, y1 - 1, x1, y1 - 1), fill=LIGHT, width=1)
+    d.text((x - 2, y + 18), now.strftime("%H:%M"), font=font(108, True), fill=BLACK)
+    d.text((x + 4, y + 150), now.strftime("%Y-%m-%d"), font=font(24), fill=BLACK)
+    d.text((x + 4, y + 188), "星期" + "一二三四五六日"[now.weekday()], font=font(24), fill=GRAY)
 
 
 def _mod_weather(d, img, box, cfg):
     x, y, x1, y1 = box
     wx = weather()
-    section(d, x + 4, y + 16, "天气 · " + (cfg.get("city") or "本地"), 320)
+    section(d, x + 4, y + 16, "天气 · " + (cfg.get("city") or "本地"), 324, gap=0, tsize=24)
     if not wx:
-        d.text((x + 4, y + 50), "天气没取到", font=font(24), fill=GRAY)
+        d.text((x + 4, y + 60), "天气没取到", font=font(24), fill=GRAY)
         return
     t = wx.get("temp")
     temp_txt = "--"
     if isinstance(t, (int, float)):
         temp_txt = "%.0f°" % t if abs(t - round(t)) < 0.15 else "%.1f°" % t
-    d.text((x, y + 50), temp_txt, font=font(92, True), fill=BLACK)
-    tw = d.textlength(temp_txt, font=font(92, True))
-    d.text((min(x + 4 + tw + 10, x1 - 70), y + 94), wx["type"], font=font(28, True), fill=BLACK)
+    d.text((x - 2, y + 58), temp_txt, font=font(108, True), fill=BLACK)
+    tw = d.textlength(temp_txt, font=font(108, True))
+    tx = min(x + int(tw) + 12, x1 - 110)
+    d.text((tx, y + 86), wx["type"], font=font(36, True), fill=BLACK)
     rng = "%.0f° ~ %.0f°" % (wx["low"], wx["high"])
-    d.text((x + 4, y + 168), "%s   湿度 %d%%" % (rng, wx["humidity"]), font=font(21), fill=GRAY)
+    d.text((tx, y + 132), rng, font=font(24), fill=GRAY)
     if wx.get("rain"):
-        d.text((x + 4, y + 198), wx["rain"], font=font(20, True), fill=BLACK)
+        d.text((x + 4, y + 190), wx["rain"], font=font(24, True), fill=BLACK)
     try:
         sr = datetime.strptime(wx["sunrise"], "%Y-%m-%dT%H:%M")
         sn = datetime.strptime(wx["sunset"], "%Y-%m-%dT%H:%M")
-        d.text((x + 4, y + 230), "日出 %s   日落 %s" % (sr.strftime("%H:%M"), sn.strftime("%H:%M")),
-               font=font(19), fill=GRAY)
+        d.text((x + 4, y + 242), "湿度 %d%%  |  日出 %s  日落 %s" % (
+            wx["humidity"], sr.strftime("%H:%M"), sn.strftime("%H:%M")),
+            font=font(12), fill=GRAY)
         now2 = datetime.now()
         target, label = (sr, "日出") if now2 < sr else (sn, "日落")
         if now2 > sn:
             target, label = sr + timedelta(days=1), "日出"
-        d.text((x + 4, y + 258), "%s还有 %s" % (label, _fmt_hours((target - now2).total_seconds())),
-               font=font(19), fill=GRAY)
+        d.text((x + 4, y + 266), "距离%s还有 %s" % (label, _fmt_hours((target - now2).total_seconds())),
+               font=font(12), fill=GRAY)
     except Exception:
-        pass
+        d.text((x + 4, y + 242), "湿度 %d%%" % wx["humidity"], font=font(12), fill=GRAY)
 
 
 def _mod_token(d, img, box, cfg):
@@ -879,36 +892,39 @@ def _mod_perf(d, img, box, cfg):
     x, y, x1, y1 = box
     with _lock:
         ss = list(SAMPLES)
-    section(d, x + 20, y + 30, "性能 · 近 %d 分钟" % max(1, len(ss) // 2), gap=56, tsize=24)
+    section(d, x + 22, y + 20, "性能 · 近 %d 分钟" % max(1, len(ss) // 2), gap=0, tsize=24)
     cur_cpu = ss[-1][1] if ss else 0.0
     cur_mem = ss[-1][2] if ss else 0.0
-    bx0, bw = x + 154, 240
+    bx0, bw = x + 162, 256
     for k, (val, name) in enumerate(((cur_cpu, "CPU"), (cur_mem, "MEM"))):
-        ry = y + 90 + k * 40
-        d.text((x + 40, ry - 4), name, font=font(19), fill=BLACK)
-        d.text((x + 102, ry - 4), "%.0f%%" % val, font=font(19, True), fill=BLACK)
-        d.rectangle((bx0, ry, bx0 + bw, ry + 20), fill=LIGHT)
-        d.rectangle((bx0, ry, bx0 + int(bw * min(1.0, val / 100.0)), ry + 20), fill=BLACK)
-    d.line((x + 20, y1 - 1, x1, y1 - 1), fill=LIGHT, width=1)
+        ry = y + 72 + k * 48
+        d.text((x + 22, ry - 2), name, font=font(24), fill=BLACK)
+        d.text((x + 86, ry - 2), "%.0f%%" % val, font=font(24, True), fill=BLACK)
+        d.rectangle((bx0, ry, bx0 + bw, ry + 22), outline=BLACK, width=2, fill=WHITE)
+        fill_w = max(0, int((bw - 4) * min(1.0, val / 100.0)))
+        if fill_w > 0:
+            d.rectangle((bx0 + 2, ry + 2, bx0 + 2 + fill_w, ry + 20), fill=BLACK)
 
 
 def _mod_note(d, img, box, cfg):
     x, y, x1, y1 = box
+    ph = photo()
+    max_w = 248 if ph is not None else 390
     note, note_at = read_note()
-    lines = wrap_text(d, note, font(18), 250)
-    yy = y + 14
-    shown = lines[:5]
-    if len(lines) > 5 and shown:
+    section(d, x + 22, y + 14, "每日语录", gap=0, tsize=24)
+    lines = wrap_text(d, note, font(24), max_w)
+    yy = y + 54
+    shown = lines[:3]
+    if len(lines) > 3 and shown:
         shown[-1] = shown[-1][:-1] + "…"
     for ln in shown:
-        d.text((x + 20, yy), ln, font=font(18), fill=BLACK)
-        yy += 23
+        d.text((x + 22, yy), ln, font=font(24), fill=BLACK)
+        yy += 32
     if note_at:
         lbl = "写于 " + note_at.strftime("%m-%d %H:%M")
-        d.text((x + 20, y1 - 26), lbl, font=font(14), fill=GRAY)
-    ph = photo()
+        d.text((x + 22, y1 - 24), lbl, font=font(12), fill=GRAY)
     if ph is not None:
-        img.paste(ph, (x + 274, y + 14))
+        img.paste(ph, (x + 280, y + 18))
 
 
 def _mod_placeholder(d, img, box, cfg, mid=""):
@@ -935,6 +951,12 @@ def render_board(cfg=None):
     cfg = cfg if cfg is not None else load_config()
     img = Image.new("RGB", (W, H), WHITE)
     d = ImageDraw.Draw(img)
+
+    # 方案 C：2px 纯黑高对比度纵横网格线（专为 167 PPI 墨水屏桌面远看优化）
+    d.line((348, 18, 348, H - 18), fill=BLACK, width=2)
+    d.line((20, 250, 334, 250), fill=BLACK, width=2)
+    d.line((364, 224, W - 20, 224), fill=BLACK, width=2)
+    d.line((364, 414, W - 20, 414), fill=BLACK, width=2)
 
     left = cfg.get("left") or {}
     top = left.get("top") or {}
