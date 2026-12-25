@@ -900,9 +900,12 @@ def _mod_weather(d, img, box, cfg):
     temp_txt = "--"
     if isinstance(t, (int, float)):
         temp_txt = "%.0f°" % t if abs(t - round(t)) < 0.15 else "%.1f°" % t
-    d.text((x - 2, y + 50), temp_txt, font=font(108, True), fill=BLACK)
-    tw = d.textlength(temp_txt, font=font(108, True))
-    tx = min(x + int(tw) + 12, x1 - 110)
+    # 4 字符以上温度（如 10.8° / -12°）自动用 72px（6x12 整数倍），防止 ° 与右侧天气文字重叠
+    tsz = 72 if len(temp_txt) >= 4 else 108
+    ty = y + (72 if tsz == 72 else 50)
+    d.text((x - 2, ty), temp_txt, font=font(tsz, True), fill=BLACK)
+    tw = d.textlength(temp_txt, font=font(tsz, True))
+    tx = min(x + int(tw) + 14, x1 - 110)
     d.text((tx, y + 76), wx["type"], font=font(36, True), fill=BLACK)
     rng = "%.0f° ~ %.0f°" % (wx["low"], wx["high"])
     d.text((tx, y + 122), rng, font=font(24), fill=GRAY)
