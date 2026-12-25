@@ -150,14 +150,20 @@ def sync_address_to_kindle(board_dir, port=8088):
     url = f"http://{ip}:{port}"
     kindle = find_kindle_drive()
     if not kindle:
+        srv_ok = is_server_running(port)
         return {
             "ok": False,
+            "wireless_ready": srv_ok,
             "ip": ip,
             "url": url,
             "kindle": None,
             "message": (
-                f"当前电脑地址为 {url}（{iface}），但未检测到 Kindle 盘符。\n"
-                "请将 Kindle 退回原生书库后用数据线连接电脑，出现盘符后再点一次同步。"
+                f"未检测到 USB 连接的 Kindle，当前将使用无线模式（UDP :8089 自动发现）。\n\n"
+                f"· 电脑局域网地址：{url}（{iface}）\n"
+                f"· 看板服务状态：{'运行中' if srv_ok else '未启动（请先点「启动服务」）'}\n\n"
+                "只要 Kindle 与电脑在同一局域网（且防火墙放行 TCP 8088 / UDP 8089），\n"
+                "在 Kindle 打开 Kindle Board 即可自动发现新地址并重连。\n"
+                "如校园网屏蔽广播，可插上 USB 数据线再点此按钮改走有线直写。"
             ),
         }
 

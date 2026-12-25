@@ -29,11 +29,19 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
-sys.path.insert(0, APP_DIR)
+# 兼容两种目录结构：1) 与 board.py 同目录；2) 桌面精简版（KindleBoard.exe 在顶层，运行文件在 core/）
+if os.path.isfile(os.path.join(APP_DIR, "board.py")):
+    BOARD_DIR = APP_DIR
+elif os.path.isfile(os.path.join(APP_DIR, "core", "board.py")):
+    BOARD_DIR = os.path.join(APP_DIR, "core")
+else:
+    raise SystemExit("找不到 board.py，请确认它位于程序同目录或 core/ 子目录中：\n%s" % APP_DIR)
 
-_board_path = os.path.join(APP_DIR, "board.py")
-if not os.path.isfile(_board_path):
-    raise SystemExit("找不到 board.py，请把它放在这个程序旁边：\n%s" % APP_DIR)
+for _p in (BOARD_DIR, APP_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+_board_path = os.path.join(BOARD_DIR, "board.py")
 _spec = importlib.util.spec_from_file_location("board", _board_path)
 board = importlib.util.module_from_spec(_spec)
 sys.modules["board"] = board
@@ -96,7 +104,7 @@ class App:
         self.btn_toggle_srv = ttk.Button(ctrl, text="启动服务", width=10, command=self._toggle_server)
         self.btn_toggle_srv.pack(side="left", padx=3)
 
-        ttk.Button(ctrl, text="同步地址到 Kindle", command=self._sync_kindle).pack(side="left", padx=3)
+        ttk.Button(ctrl, text="有线/无线连接同步", command=self._sync_kindle).pack(side="left", padx=3)
         ttk.Button(ctrl, text="浏览器预览", command=self._open_browser_preview).pack(side="left", padx=3)
 
         # 2. 布局栏
@@ -254,24 +262,27 @@ class App:
         else:
             self.status.configure(text="正在启动看板服务…")
             self.root.update_idletasks()
-            ok, msg = kindle_sync.start_server(APP_DIR, 8088)
+            ok, msg = kindle_sync.start_server(BOARD_DIR, 8088)
         self.status.configure(text=msg)
         if not ok:
             messagebox.showwarning("服务操作提示", msg)
         self._poll_service_status()
 
     def _sync_kindle(self):
-        res = kindle_sync.sync_address_to_kindle(APP_DIR, 8088)
+        res = kindle_sync.sync_address_to_kindle(BOARD_DIR, 8088)
         if res["ok"]:
-            self.status.configure(text="已将局域网地址同步到 Kindle：" + (res["url"] or ""))
-            messagebox.showinfo("地址同步成功", res["message"])
+            self.status.configure(text="已通过 USB 有线同步地址到 Kindle：" + (res["url"] or ""))
+            messagebox.showinfo("有线同步成功", res["message"])
+        elif res.get("wireless_ready"):
+            self.status.configure(text="未插线 · 已就绪无线自动发现（UDP :8089）")
+            messagebox.showinfo("无线模式就绪", res["message"])
         else:
-            self.status.configure(text="同步未完成，请检查 Kindle 连接")
-            messagebox.showwarning("地址同步提示", res["message"])
+            self.status.configure(text="同步未完成，请检查网络或 USB 连接")
+            messagebox.showwarning("连接提示", res["message"])
 
     def _open_browser_preview(self):
         if not self._server_running:
-            ok, msg = kindle_sync.start_server(APP_DIR, 8088)
+            ok, msg = kindle_sync.start_server(BOARD_DIR, 8088)
             if not ok:
                 messagebox.showwarning("无法打开预览", "看板服务未启动：" + msg)
                 return
@@ -368,9 +379,9 @@ class App:
             side = min(w, h)
             im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
             im = im.resize((160, 160), Image.LANCZOS)
-            dst = os.path.join(APP_DIR, "photo.png")
+            dst = os.path.join(BOARD_DIR, "photo.png")
             im.save(dst, format="PNG", optimize=True)
-            self.note_msg.configure(text="已更换自定义配图（board/photo.png），Kindle 将自动刷新", foreground="#1a7f37")
+            self.note_msg.configure(text="已更换自定义配图（photo.png），Kindle 将自动刷新", foreground="#1a7f37")
             self.refresh_preview()
         except Exception as exc:  # noqa: BLE001
             self.note_msg.configure(text="配图导入失败：%s" % exc, foreground="#b42318")
@@ -378,7 +389,7 @@ class App:
     def _reset_default_photo(self):
         removed = False
         for name in ("photo.png", "photo.jpg", "photo.jpeg", "photo.webp"):
-            p = os.path.join(APP_DIR, name)
+            p = os.path.join(BOARD_DIR, name)
             if os.path.isfile(p):
                 try:
                     os.remove(p)
