@@ -4,7 +4,7 @@
 ![Lua](https://img.shields.io/badge/Lua-KOReader%20Plugin-2C2D72)
 ![Android](https://img.shields.io/badge/Android-Companion%20App%20(32KB)-3DDC84)
 ![License](https://img.shields.io/badge/License-MIT-green)
-![Status](https://img.shields.io/badge/Version-v1.7.0%20%E5%B7%B2%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-brightgreen)
+![Status](https://img.shields.io/badge/Version-v1.7.1%20%E5%B7%B2%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-brightgreen)
 
 > **版本状态说明**：
 > - **v1.0 – v1.7 全套功能已在本机与 Kindle 真机实测验证**：涵盖 Kindle 第 10 代青春版（KT4 / `J9G29R`，固件 `5.18.1`）越狱部署、167 PPI 墨水屏高对比网格排版、11 个模块化卡片（倒数日、音乐播放控制、科技简讯、黑白抖动小相框、倒计时 DDL 等）、Windows 统一控制台、36.5 KB 原生 Android 伴侣 App、KOReader Lua 触摸插件与 3D 打印固定插槽。
@@ -159,6 +159,7 @@ python board.py
 - [x] **v1.5 167 PPI 墨水屏深度可读性优化**：极简 2px 纯黑高对比网格、Zpix 12px 整数倍像素对齐、108px 主时间/温度、24px 天气细节与 `MON–SUN` 大写星期柱状图（平方根自适应防压扁）、内置默认配图与自定义图片免重启热替换
 - [x] **v1.6 Android 伴侣 App 与倒计时日程**：新增纯原生 Android 客户端（~36 KB APK），支持 `UDP :8089` 自动发现与局域网扫描、带日期倒计时的 DDL 管理、实时预览与布局编辑、`.ics` 课表上传以及手机相册换配图
 - [x] **v1.7 个性化与实用模块扩展**：新增 **重要倒数日（`countdown`）**、**正在播放音乐（`music`，Windows SMTC + 点按切换播放/暂停）**、**科技简讯（`news`，可切 IT之家/少数派 RSS 与 GitHub Trending）** 与 **1-bit 黑白像素抖动小相框（`frame`）**，并全部同步接入电脑控制台与 Android 伴侣 App
+- [x] **v1.7.1 断联自愈与开机自动重连修复**：修复 `boardwidget.lua` 存在旧缓存时吞掉断联状态导致跳过 `UDP :8089` 自动发现的问题；新增静默 Wi-Fi 自愈（`NetworkMgr:restoreWifiAsync`）、`NetworkConnected` / `Resume` 事件即时重连，以及离线页单击重试（右上角长按退出）
 
 ---
 

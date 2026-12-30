@@ -16,6 +16,7 @@ local _ = require("gettext")
 local socket = require("socket")
 local http = require("socket.http")
 local json = require("json")
+local has_nm, NetworkMgr = pcall(require, "ui/network/manager")
 
 local Screen = Device.screen
 
@@ -122,6 +123,7 @@ local BoardWidget = InputContainer:extend{
     mode = "home",
     idle_seconds = 60,
     refresh_seconds = 30,
+    offline_threshold = 3,
     home_path = "/p1.png",
     -- 看板是全屏独占的，吞掉所有没匹配到点击区的手势，
     -- 免得滑一下就被下层（书架/阅读器）的 multiswipe 接走。
@@ -131,6 +133,8 @@ local BoardWidget = InputContainer:extend{
 function BoardWidget:init()
     self.dimen = Screen:getSize()
     self.server = read_server()
+    self._fail_count = 0
+    self._closed = false
     os.execute("mkdir -p " .. CACHE_DIR)
     -- Kindle 系统层：不屏保、不息屏（插着电一直亮）
     os.execute("lipc-set-prop com.lab126.powerd preventScreenSaver 1")
@@ -139,9 +143,36 @@ function BoardWidget:init()
     self._old_pause_auto_suspend = PluginShare.pause_auto_suspend
     PluginShare.keepalive = true
     PluginShare.pause_auto_suspend = true
+    self:_ensureWifi()
     self:_loadLayout()
     self:_registerZones()
     self:_showHome()
+end
+
+-- 静默检查并拉起 Kindle Wi-Fi（不弹窗、不阻塞 UI）
+function BoardWidget:_ensureWifi(force)
+    local is_on, is_conn = true, true
+    if has_nm and NetworkMgr then
+        local ok1, v1 = pcall(NetworkMgr.isWifiOn, NetworkMgr)
+        if ok1 then is_on = v1 end
+        local ok2, v2 = pcall(NetworkMgr.isConnected, NetworkMgr)
+        if ok2 then is_conn = v2 end
+    end
+    if is_on and is_conn then
+        return true
+    end
+    local now = os.time()
+    if not force and self._last_wifi_restore and (now - self._last_wifi_restore) < 60 then
+        return false
+    end
+    self._last_wifi_restore = now
+    logger.info("KindleBoard: wifi not ready (on=", tostring(is_on), ", conn=", tostring(is_conn), "), restoring async")
+    if has_nm and NetworkMgr and NetworkMgr.restoreWifiAsync then
+        pcall(NetworkMgr.restoreWifiAsync, NetworkMgr)
+    else
+        os.execute("lipc-set-prop com.lab126.cmd wirelessEnable 1 2>/dev/null; lipc-set-prop com.lab126.wifid enable 1 2>/dev/null")
+    end
+    return false
 end
 
 function BoardWidget:_fetch(url, dest)
@@ -271,10 +302,10 @@ function BoardWidget:_registerZones()
         end,
     }
     if self._offline then
-        -- 离线（连不上）时这页没内容可点，随便点一下就退出，
-        -- 免得卡在说明图里出不来、也进不了 USB 传文件模式。
+        -- 离线时点击屏幕任意位置立即重试连接（右上角长按仍可退出进书架/USB 模式），
+        -- 避免误触退出看板后定时轮询停止、电脑开机无法自动连回。
         zones[#zones + 1] = {
-            id = "kb_exit_tap",
+            id = "kb_retry_tap",
             ges = "tap",
             screen_zone = {
                 ratio_x = 0,
@@ -283,7 +314,9 @@ function BoardWidget:_registerZones()
                 ratio_h = 1,
             },
             handler = function(ges)
-                UIManager:close(self)
+                self._last_discover = nil
+                self:_ensureWifi(true)
+                self:_showHome(true)
                 return true
             end,
         }
@@ -305,7 +338,8 @@ function BoardWidget:_setImage(path)
     UIManager:setDirty(self, "full")
 end
 
--- 下载 url 到 dest；内容没变就不重画（force=true 时即使没变也重画）
+-- 下载 url 到 dest；内容没变就不重画（force=true 时即使没变也重画）。
+-- 仅在本次实时拉取成功时返回 true，避免旧缓存掩盖断联导致跳过 UDP 自动发现。
 function BoardWidget:_fetchAndShow(url, dest, force)
     local tmp = dest .. ".new"
     if self:_fetch(url, tmp) then
@@ -321,55 +355,66 @@ function BoardWidget:_fetchAndShow(url, dest, force)
         return true
     end
     os.remove(tmp)
-    if file_exists(dest) then
-        if force then
-            self:_setImage(dest)
-        end
-        return true
-    end
     return false
 end
 
 function BoardWidget:_showHome(force)
+    if self._closed then return end
     local was_home = self.mode == "home"
     local was_offline = self._offline
+    local cache_path = CACHE_DIR .. "/home.png"
     self.mode = "home"
     self._offline = false
-    local ok = self:_fetchAndShow(self.server .. self.home_path, CACHE_DIR .. "/home.png",
+    local discovered = false
+    local ok = self:_fetchAndShow(self.server .. self.home_path, cache_path,
         force or not was_home or was_offline)
-    if not ok and self:_tryDiscover() then
-        self:_loadLayout()
-        ok = self:_fetchAndShow(self.server .. self.home_path, CACHE_DIR .. "/home.png", true)
+    if not ok then
+        self:_ensureWifi()
+        if self:_tryDiscover() then
+            discovered = true
+            self:_loadLayout()
+            ok = self:_fetchAndShow(self.server .. self.home_path, cache_path, true)
+        end
     end
     if ok then
+        self._fail_count = 0
         self._warned = nil
         if was_offline then
-            -- 恢复在线：去掉离线时那个「点哪都退出」的区域
+            if not discovered then
+                self:_loadLayout()
+            end
+            -- 恢复在线：去掉离线时的全屏重试区，恢复正常分区点击
             self:_registerZones()
         end
     else
-        -- 连不上就显示插件里自带的那张说明图，别留一屏空白
-        local showed = false
-        if file_exists(OFFLINE_PATH) then
-            if not was_offline then
-                self._offline = true
-                self:_setImage(OFFLINE_PATH)
-            else
-                self._offline = true
+        self._fail_count = (self._fail_count or 0) + 1
+        local has_cache = file_exists(cache_path)
+        if has_cache and not was_offline and self._fail_count < self.offline_threshold then
+            -- 短暂网络抖动：先保留旧画面不闪屏，但继续走定时器重试与自动发现
+            if force or not was_home then
+                self:_setImage(cache_path)
             end
-            showed = true
-            if not was_offline then
-                -- 刚掉线：补上「点一下就退出」的区域
-                self:_registerZones()
+        else
+            -- 连续多次连不上（或无缓存）时显示离线说明图，同时保持定时器继续轮询重连
+            local showed = false
+            if file_exists(OFFLINE_PATH) then
+                if not was_offline then
+                    self._offline = true
+                    self:_setImage(OFFLINE_PATH)
+                    self:_registerZones()
+                else
+                    self._offline = true
+                end
+                showed = true
             end
-        end
-        if not showed and not self._warned then
-            self._warned = true
-            UIManager:show(InfoMessage:new{
-                text = _("连不上看板服务器：") .. self.server
-                    .. "\n" .. _("确认电脑上的 board.py 已启动，Kindle 和电脑在同一个 WiFi。"),
-                timeout = 5,
-            })
+            if not showed and not self._warned then
+                self._warned = true
+                UIManager:show(InfoMessage:new{
+                    text = _("连不上看板服务器：") .. self.server
+                        .. "\n" .. _("确认电脑上的 board.py 已启动，Kindle 和电脑在同一个 WiFi。"),
+                    timeout = 5,
+                })
+            end
         end
     end
     self:_resetTimer(self.refresh_seconds)
@@ -417,7 +462,33 @@ function BoardWidget:_resetTimer(seconds)
     UIManager:scheduleIn(seconds, action)
 end
 
+function BoardWidget:onNetworkConnected()
+    if self._closed then return end
+    if self._offline or (self._fail_count or 0) > 0 then
+        logger.info("KindleBoard: network connected, scheduling immediate reconnect")
+        self._last_discover = nil
+        UIManager:scheduleIn(1, function()
+            if not self._closed then
+                self:_showHome(true)
+            end
+        end)
+    end
+end
+
+function BoardWidget:onResume()
+    if self._closed then return end
+    os.execute("lipc-set-prop com.lab126.powerd preventScreenSaver 1")
+    self._last_discover = nil
+    self:_ensureWifi(true)
+    UIManager:scheduleIn(2, function()
+        if not self._closed then
+            self:_showHome(true)
+        end
+    end)
+end
+
 function BoardWidget:onCloseWidget()
+    self._closed = true
     if self.tick_action then
         UIManager:unschedule(self.tick_action)
         self.tick_action = nil
